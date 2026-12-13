@@ -1,0 +1,12 @@
+node_modules/
+.cache/
+*.exe
+*.asar
+*.log
+dist/
+.env*
+uploads/
+player/ui/portrait.png
+player/ui/points.js
+player/book.json
+player/profile.json
