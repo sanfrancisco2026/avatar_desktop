@@ -19,11 +19,19 @@ npm.cmd start
 
 1. Choose a JPG, PNG or WebP with one clear, front-facing face. Review the background removal in the preview. A transparent PNG works too.
 2. Choose a Windows desktop speech voice and click **Listen**. The EXE remembers the voice name. If that voice is unavailable on another PC, Windows uses its default voice.
-3. Add one or more text-based PDF, DOCX, TXT, Markdown or CSV documents, paste notes, or both. Scanned PDFs require OCR before import. Use UTF-8 for plain text.
+3. Import a public website, add text-based PDF, DOCX, TXT, Markdown or CSV documents, or paste notes. You can combine all three. Scanned PDFs require OCR before import. Use UTF-8 for plain text.
 4. Click **Generate & save EXE** and choose a filename. Wait for compression to finish, then click **Show in folder**. The local save dialog is the download step.
 5. Open the EXE on a Windows x64 PC. No Node.js, API key or server is required. The unsigned launcher may trigger a Windows warning. It unpacks Electron in the temporary folder before opening the avatar.
 
 Drag the avatar to move it. Type a question and press Enter. The speaker toggles speech. Esc dismisses an answer. Use the minus button to minimize and the side × to exit.
+
+## Website snapshots
+
+Enter a public URL under **Knowledge base**. Choose **This page only** or a site limit, then click **Import site**. Review the page counts and expand **View URLs** to inspect the sources and up to ten errors. Remove a snapshot with ×. Importing the same starting page again replaces its previous snapshot on success.
+
+The creator uses a hash-checked Windows Python runtime downloaded during setup. It reads public HTML and plain text, follows links within the same hostname (including its www variant), checks robots.txt and looks for sitemaps. The default is 200 page requests, with up to 1,000 selectable. Imports also have limits of 4 MB per response, 10 million text characters, 16 sitemap files and approximately 15 minutes. The creator reports partial imports. Use individual URLs for missed pages, or upload downloadable documents separately. Pages behind sign-in, client-rendered text, multimedia and blocked pages may be missing.
+
+The portable player receives text, page titles and URLs. It does not need the crawler, Python or a live website connection. It selects related sentences from multiple passages and shows source URLs. Try a specific topic with “Give me detailed information about …” or “Briefly describe …”. Reimport and rebuild to refresh outdated content. Review source URLs for sensitive parameters and use only material you may redistribute.
 
 ## Privacy and limitations
 

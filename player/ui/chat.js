@@ -29,6 +29,7 @@ $('form').onsubmit=async e=>{
  if(id!==turn)return
  $('#reply').textContent=text;$('#reply').scrollTop=0
  $('#source').textContent=source?source:''
+ $('#source').scrollTop=0
  $('#bubble').hidden=false
  if(muted)return
  try{

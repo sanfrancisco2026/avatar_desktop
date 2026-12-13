@@ -13,6 +13,24 @@ export function chunks(text,loc){
  }
  return list
 }
+export function websiteEntries(pages){
+ return pages.flatMap(({url,title,text})=>{
+  const entries=[]
+  let group=[]
+  function flush(){
+   if(group.length)entries.push({loc:url,title,web:true,t:group.join('\n')})
+   group=[]
+  }
+  for(const line of text.split(/\n+/)){
+   for(const {t} of chunks(line,url)){
+    if(group.join('\n').length+t.length>1100)flush()
+    group.push(t)
+   }
+  }
+  flush()
+  return entries
+ })
+}
 export async function extract(file){
  if(file.size>30*1024*1024)throw Error(file.name+' exceeds 30 MB.')
  const bytes=new Uint8Array(await file.arrayBuffer()),name=file.name

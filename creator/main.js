@@ -17,6 +17,16 @@ app.whenReady().then(()=>{
   child.stdin.end('Hello! I am your desktop avatar. What would you like to know?')
  }))
  let busy=false,saved
+ let importer
+ ipcMain.handle('website',async(_,url,limit)=>{
+  if(busy||importer)throw Error('Another operation is running.')
+  importer=new AbortController()
+  try{
+   return await require('./import-site')(url,limit,importer.signal,msg=>win.webContents.send('progress',msg))
+  }finally{importer=null}
+ })
+ ipcMain.on('cancel-website',()=>importer?.abort())
+ win.on('closed',()=>importer?.abort())
  win.on('close',e=>{if(busy)e.preventDefault()})
  ipcMain.handle('reveal',()=>{if(saved)shell.showItemInFolder(saved)})
  ipcMain.handle('generate',async(_,data)=>{

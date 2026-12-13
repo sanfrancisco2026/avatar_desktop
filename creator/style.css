@@ -16,3 +16,11 @@ select{min-width:0;flex:1}hr{border:none;border-bottom:1px solid #e3e6df;margin:
 #list{max-height:110px;overflow:auto}#list div{font-size:13px;margin-top:6px;overflow-wrap:anywhere}#list button{padding:2px 9px}
 #generate{background:#12614c;color:white;padding:15px 23px;border:0;white-space:nowrap}#generate:hover{background:#094732}
 #status{margin:14px 0;overflow-wrap:anywhere}.error{color:#ab361c}
+#url{border:1px solid #cad7cf;border-radius:10px;padding:11px;font:inherit;color:inherit;min-width:0;flex:1}
+.scope{display:flex;align-items:center;gap:10px;margin-top:8px}
+.scope label,.scope select{font-size:13px;font-weight:500;margin:0}
+.scope select{padding:5px}
+#siteStatus{overflow-wrap:anywhere;margin:7px 0 12px}
+#list details{font-size:12px;overflow-wrap:anywhere;white-space:pre-line}
+#list summary{color:#12614c;cursor:pointer}
+@media(max-height:850px){main{padding-top:14px}h1{font-size:28px;margin-top:10px}.grid{margin:14px 0}hr{margin:12px 0}article,section{padding:16px}textarea{min-height:55px;margin-top:8px}}

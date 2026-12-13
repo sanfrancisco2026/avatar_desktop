@@ -19,3 +19,8 @@ if(!fs.existsSync('.cache/nsis/Bin/makensis.exe'))run(require('7zip-bin').path7z
 const net=path.join(process.env.SystemRoot,'Microsoft.NET/Framework64/v4.0.30319')
 run(path.join(net,'csc.exe'),['/nologo','/out:.cache/Speech.exe','/reference:'+path.join(net,'WPF/System.Speech.dll'),'Speech.cs'])
 require('electron')
+
+// Only the creator needs Python. Never ship the crawler in a player.
+fetchAsset('python.zip','https://www.python.org/ftp/python/3.13.12/python-3.13.12-embed-amd64.zip','76f238f606250c87c6beac75dccd35ee99070a13490555936abb6cb64ecce3d0')
+if(!fs.existsSync('.cache/web-python/python.exe'))run(require('7zip-bin').path7za,['x','-y','.cache/python.zip','-o.cache/web-python'])
+fs.writeFileSync('.cache/web-roots.pem',require('node:tls').rootCertificates.join('\n'))

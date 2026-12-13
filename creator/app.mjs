@@ -1,5 +1,5 @@
 import {prepare} from './prepare.mjs'
-import {extract,chunks} from './content.mjs'
+import {extract,chunks,websiteEntries} from './content.mjs'
 const $=s=>document.querySelector(s),documents=[],api=window.creator
 let portrait,busy=false,audio
 function status(msg,error=false){
@@ -17,7 +17,38 @@ async function run(msg,action){
  try{await action()}catch(e){status(e.message,true)}
  finally{busy=false;update()}
 }
-api.progress(status)
+let importing=false
+api.progress(msg=>importing?$('#siteStatus').textContent=msg:status(msg))
+$('#cancelSite').onclick=()=>api.cancelWebsite()
+$('#url').onkeydown=e=>{if(e.key==='Enter')$('#importSite').click()}
+$('#importSite').onclick=()=>run('',async()=>{
+ const url=$('#url').value.trim()
+ if(!url)throw Error('Enter a website address.')
+ importing=true
+ $('#url').disabled=true
+ $('#importSite').hidden=true
+ $('#cancelSite').hidden=false
+ $('#cancelSite').disabled=false
+ $('#siteStatus').textContent='Checking website access…'
+ try{
+  const {pages,errors,skipped,limited}=await api.website(url,Number($('#limit').value))
+  const name=pages[0].url
+  const entries=websiteEntries(pages)
+  const summary=pages.length+(pages.length===1?' page':' pages')+' · '+skipped+' skipped'+(limited?' · Import limit reached':'')
+  const sources=pages.map(p=>p.url).concat(errors).join('\n')
+  const previous=documents.findIndex(doc=>doc.sources&&doc.name===name)
+  if(previous>=0)documents.splice(previous,1)
+  documents.push({name,entries,summary,sources})
+  renderList()
+  $('#siteStatus').textContent='Imported '+summary+'. Review sources below.'
+  $('#url').value=''
+ }catch(err){
+  $('#siteStatus').textContent=err.message.replace(/^Error invoking remote method .*?Error: /,'')
+ }finally{
+  importing=false;$('#url').disabled=false
+  $('#importSite').hidden=false;$('#cancelSite').hidden=true
+ }
+})
 $('#choose').onclick=()=>$('#photo').click()
 $('#add').onclick=()=>$('#docs').click()
 $('#notes').oninput=update
@@ -33,10 +64,15 @@ function renderList(){
  $('#list').replaceChildren()
  for(const doc of documents){
   const row=document.createElement('div'),remove=document.createElement('button')
-  row.textContent=doc.name+' · '+doc.entries.length+' passages'
+  row.textContent=doc.name+' · '+doc.entries.length+(doc.entries.length===1?' passage':' passages')
   remove.textContent='×';remove.title='Remove '+doc.name
-  remove.onclick=()=>{documents.splice(documents.indexOf(doc),1);renderList();update();status('')}
+  remove.onclick=()=>{documents.splice(documents.indexOf(doc),1);renderList();update();status('');if(doc.sources)$('#siteStatus').textContent='Website removed.'}
   row.append(remove);$('#list').append(row)
+  if(doc.sources){
+   const details=document.createElement('details'),label=document.createElement('summary')
+   label.textContent=doc.summary+' · View URLs'
+   details.append(label,document.createTextNode(doc.sources));$('#list').append(details)
+  }
  }
 }
 $('#docs').onchange=e=>run('Reading documents…',async()=>{

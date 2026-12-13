@@ -4,7 +4,7 @@ function terms(s){
  return (s.toLowerCase().match(/[\p{L}\p{N}]+/gu)||[]).filter(t=>!stop.has(t)).map(t=>t.replace(/ies$/,'y').replace(/(?<=[^s])s$/,''))
 }
 const pages=require('./book.json').map(c=>{
- const words=terms(c.t),tf=new Map()
+ const words=terms((c.title||'')+' '+c.t),tf=new Map()
  for(const w of words)tf.set(w,(tf.get(w)||0)+1)
  return {...c,tf,len:words.length}
 })
@@ -15,11 +15,11 @@ for(const [w,n] of idf)idf.set(w,Math.log(1+(pages.length-n+.5)/(n+.5)))
 const uniq=a=>[...new Set(a)]
 module.exports=function answer(input){
  const q=input.trim().toLowerCase().replace(/[?!.,]+$/,'')
- if(/^(hi|hello|hey|help|good (morning|evening))$/.test(q))return {text:'Hello! Ask me about my documents.'}
+ if(/^(hi|hello|hey|help|good (morning|evening))$/.test(q))return {text:'Hello! Ask me about my saved sources.'}
  if(/^(thanks|thank you)/.test(q))return {text:'You’re welcome!'}
  const full=passage(q)
  if(full)return full
- const keys=uniq(terms(q))
+ const keys=uniq(terms(q.replace(/\b(?:give|provide|share|show|want|know|more|all|everything|information|details?|detailed|overview|website|site|regarding|available|their|there|some|your|our|us|i'd|like)\b/g,' ')))
  const hits=pages.map(p=>{
   let score=0,count=0
   for(const w of keys){
@@ -28,6 +28,35 @@ module.exports=function answer(input){
   }
   return {p,score,cover:count/keys.length}
  }).filter(h=>h.cover>=.5).sort((a,b)=>b.score-a.score)
+ if(hits[0]?.p.web){
+  // Return related evidence in reading order, keeping each page's URL.
+  const relevant=hits.filter(h=>h.p.web&&h.score>=hits[0].score*.25).slice(0,12)
+  const seen=new Set(),sources=new Set(),paragraphs=[]
+  const concise=/\b(brief|briefly|short|quick)\b/.test(q)
+  let length=0
+  for(const {p} of relevant){
+   const sentences=p.t.split(/(?<=[.!?])\s+|\n+/).map(s=>s.trim()).filter(Boolean)
+   const weights=sentences.map(s=>{
+    const words=new Set(terms(s))
+    return keys.reduce((n,k)=>n+(words.has(k)?idf.get(k):0),0)
+   })
+   const peak=Math.max(...weights)
+   const lines=[]
+   for(const [i,s] of sentences.entries()){
+    const match=peak?weights[i]>=peak*.35:i===0
+    const following=i>0&&(peak?weights[i-1]>=peak*.35:i===1)
+    if(!match&&!following)continue
+    const key=s.toLowerCase().replace(/\s+/g,' ')
+    if(seen.has(key)||(!lines.length&&s.length<3))continue
+    if(length+s.length>2600)break
+    seen.add(key);lines.push(s);length+=s.length
+    if(concise||lines.length>=5)break
+   }
+   if(lines.length){paragraphs.push(lines.join(' '));sources.add(p.loc)}
+   if(concise&&paragraphs.length||paragraphs.length>=4||length>=1900)break
+  }
+  if(paragraphs.length)return {text:paragraphs.join('\n\n'),source:[...sources].join('\n')}
+ }
  const candidates=[]
  for(const {p,score} of hits.slice(0,9)){
   const sentences=p.t.split(/(?<=[.!?])\s+/)
@@ -46,7 +75,7 @@ module.exports=function answer(input){
   }
  }
  const best=candidates.sort((a,b)=>b.rank-a.rank)[0]
- return best||{text:'I couldn’t find that in my documents. Try different keywords.'}
+ return best||{text:'I couldn’t find that in my saved sources. Try different keywords.'}
 }
 
 // Join chunks in source order, keeping page offsets for citations. Build only
