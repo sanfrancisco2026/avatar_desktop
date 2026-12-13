@@ -25,13 +25,14 @@ app.whenReady().then(async()=>{
  })
  ipcMain.handle('ask',(_,q)=>answer(String(q).slice(0,400)))
  ipcMain.handle('speech',(_,text)=>new Promise(resolve=>{
+  if(typeof text!=='string'||text.length>600)return resolve(null)
   voice?.kill()
   const exe=path.join(app.isPackaged?process.resourcesPath:path.join(__dirname,'../.cache'),'Speech.exe')
   const task=voice=execFile(exe,[profile.voice],{windowsHide:true,encoding:'buffer',timeout:18000,maxBuffer:8000000},(err,data)=>{
    if(voice===task)voice=null
    resolve(err?null:data)
   })
-  task.stdin.on('error',()=>{});task.stdin.end(String(text).slice(0,600))
+  task.stdin.on('error',()=>{});task.stdin.end(text)
  }))
  win.on('closed',()=>{voice?.kill();win=null})
  await win.loadFile(path.join(__dirname,'ui/index.html'))

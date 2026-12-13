@@ -29,7 +29,7 @@ Drag the avatar to move it. Type a question and press Enter. The speaker toggles
 
 The build uses local face detection, segmentation and document extraction. The exported app contains the processed portrait, extracted text and source filenames in recoverable form. Anyone with the EXE can extract them. Share only content you have permission to distribute. No photo, book or prebuilt chatbot is included in this repository.
 
-Answers use BM25 search and sentence extraction with source labels. This works best with specific keywords and English text. Questions are independent. There is no generative model or microphone input. Voice synthesis uses Windows desktop voices through System.Speech. The player animates speech with the upstream rig, audio analysis and viseme code.
+For complete numbered passages, try “Read Psalm 91”, “John 3:16”, “Psalm 91 verses 5–8” or “Read chapter 4”. The player follows recognizable headings across pages and speaks long answers in successive segments. Verse ranges require sequential numbered verses in the source. Rebuild existing EXEs to pick up player updates. Other answers use BM25 search and sentence extraction with source labels. This works best with specific keywords and English text. Questions are independent. There is no generative model or microphone input. Voice synthesis uses Windows desktop voices through System.Speech. The player animates speech with the upstream rig, audio analysis and viseme code.
 
 ## Development
 

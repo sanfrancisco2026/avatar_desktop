@@ -32,16 +32,7 @@ $('form').onsubmit=async e=>{
  $('#bubble').hidden=false
  if(muted)return
  try{
-  ctx??=new AudioContext();await ctx.resume()
-  const bytes=await avatar.speech(text)
-  if(id!==turn)return
-  if(!bytes)throw Error('Speech unavailable')
-  const buf=await ctx.decodeAudioData(new Uint8Array(bytes).buffer)
-  if(id!==turn)return
-  track=T.dsp.analyse(buf,{text})
-  src=ctx.createBufferSource();src.buffer=buf;src.connect(ctx.destination)
-  src.onended=()=>{if(id===turn){track=null;src=null}}
-  start=ctx.currentTime;src.start()
+  await speak(text,id)
  }catch(err){if(id===turn)$('#source').textContent+=' · Speech unavailable'}
 }
 async function animate(){
@@ -63,3 +54,48 @@ async function animate(){
  requestAnimationFrame(frame)
 }
 animate().catch(console.error)
+
+// Each synthesis request fits in the speech helper's buffer. Prefetch one
+// segment while playing the previous one, and cancel both on interruption.
+function speechParts(text){
+ const parts=[]
+ let rest=text.trim()
+ while(rest.length>440){
+  const head=rest.slice(0,440)
+  let cut=Math.max(head.lastIndexOf('\n'),head.lastIndexOf('. ')+1,head.lastIndexOf('? ')+1,head.lastIndexOf('! ')+1)
+  if(cut<150)cut=head.lastIndexOf(' ')
+  if(cut<1)cut=440
+  parts.push(rest.slice(0,cut).trim())
+  rest=rest.slice(cut).trimStart()
+ }
+ if(rest)parts.push(rest)
+ return parts
+}
+async function speak(text,id){
+ ctx??=new AudioContext()
+ await ctx.resume()
+ if(id!==turn)return
+ const parts=speechParts(text)
+ async function prepare(part){
+  const bytes=await avatar.speech(part)
+  if(id!==turn)return
+  if(!bytes)throw Error('Speech unavailable')
+  return ctx.decodeAudioData(new Uint8Array(bytes).buffer)
+ }
+ const load=part=>prepare(part).catch(()=>null)
+ let ready=load(parts[0])
+ for(let i=0;i<parts.length;i++){
+  const buf=await ready
+  if(id!==turn)return
+  if(!buf)throw Error('Speech unavailable')
+  track=T.dsp.analyse(buf,{text:parts[i]})
+  const current=src=ctx.createBufferSource()
+  current.buffer=buf;current.connect(ctx.destination)
+  const ended=new Promise(resolve=>{current.onended=resolve})
+  start=ctx.currentTime;current.start()
+  if(i+1<parts.length)ready=load(parts[i+1])
+  await ended
+  if(id!==turn)return
+  track=null;src=null
+ }
+}

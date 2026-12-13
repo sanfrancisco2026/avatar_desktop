@@ -17,6 +17,8 @@ module.exports=function answer(input){
  const q=input.trim().toLowerCase().replace(/[?!.,]+$/,'')
  if(/^(hi|hello|hey|help|good (morning|evening))$/.test(q))return {text:'Hello! Ask me about my documents.'}
  if(/^(thanks|thank you)/.test(q))return {text:'You’re welcome!'}
+ const full=passage(q)
+ if(full)return full
  const keys=uniq(terms(q))
  const hits=pages.map(p=>{
   let score=0,count=0
@@ -37,7 +39,7 @@ module.exports=function answer(input){
    let rank=matches.reduce((n,w)=>n+idf.get(w),0)+score*.18+(def?4:0)
    if(/^(it|this|that|they|these) /i.test(s))rank-=.6
    if(/commonly translated|defined as|refers to/i.test(s))rank+=6
-   let text=s.slice(0,480).replace(/^(\w+) \1\b/i,'$1')
+   let text=s.replace(/^(\w+) \1\b/i,'$1')
    const next=sentences[i+1]
    if(next&&s.length<135&&s.length+next.length<310&&!/^Figure/.test(next)&&/[.!]$/.test(next))text+=' '+next
    candidates.push({rank,text,source:p.loc})
@@ -45,4 +47,68 @@ module.exports=function answer(input){
  }
  const best=candidates.sort((a,b)=>b.rank-a.rank)[0]
  return best||{text:'I couldn’t find that in my documents. Try different keywords.'}
+}
+
+// Join chunks in source order, keeping page offsets for citations. Build only
+// when a numbered passage is requested, independently of keyword ranking.
+const titles = 'Genesis|Exodus|Leviticus|Numbers|Deuteronomy|Joshua|Judges|Ruth|[12] Samuel|[12] Kings|[12] Chronicles|Ezra|Nehemiah|Esther|Job|Psalms?|Proverbs|Ecclesiastes|Song of Solomon|Song of Songs|Isaiah|Jeremiah|Lamentations|Ezekiel|Daniel|Hosea|Joel|Amos|Obadiah|Jonah|Micah|Nahum|Habakkuk|Zephaniah|Haggai|Zechariah|Malachi|Matthew|Mark|Luke|[123] John|John|Acts|Romans|[12] Corinthians|Galatians|Ephesians|Philippians|Colossians|[12] Thessalonians|[12] Timothy|Titus|Philemon|Hebrews|James|[12] Peter|Jude|Revelation|Tobit|Judith|Wisdom|Sirach|Baruch|[12] Maccabees|Chapter|Section|Article|Lesson|Part'
+const request=new RegExp('\\b('+titles+'|ps\\.?)\\s+(?:chapter\\s+)?(\\d{1,4})\\b','i')
+const heading=new RegExp('\\b('+titles+')\\s+(\\d{1,4})\\b(?!:\\d)(?:\\s+([A-Z]{2,8})\\s+\\[Online\\])?','gi')
+const canonical=s=>s.toLowerCase().replace(/^(psalms|ps\.?)$/,'psalm')
+let sections
+function indexSections(){
+ const docs=[]
+ for(const {t,loc} of pages){
+  const name=loc.replace(/ · p\.\d+$/,'')
+  if(docs.at(-1)?.name!==name)docs.push({name,text:'',offsets:[]})
+  const doc=docs.at(-1)
+  if(doc.text)doc.text+=' '
+  doc.offsets.push({start:doc.text.length,loc})
+  doc.text+=t
+ }
+ const result=new Map()
+ for(const doc of docs){
+  const all=[...doc.text.matchAll(heading)]
+  // An edition marker distinguishes running headings from inline references.
+  const marked=all.filter(m=>m[3])
+  const heads=marked.length?marked:all
+  for(const [i,m] of heads.entries()){
+   const key=canonical(m[1])+' '+Number(m[2])
+   const start=m.index+m[0].length,end=heads[i+1]?.index??doc.text.length
+   if(!result.has(key))result.set(key,[])
+   result.get(key).push({doc,start,end})
+  }
+ }
+ return result
+}
+function passage(q){
+ const ref=request.exec(q)
+ if(!ref)return
+ const tail=q.slice(ref.index+ref[0].length)
+ const range=tail.match(/^\s*(?::|[,;\s]*\b(?:verses?|versus|vv?\.?)\s*)\s*(\d+)(?:\s*(?:[-–—]|to|through)\s*(\d+))?/i)
+ if(!range&&/\b(explain|summary|summari[sz]e|meaning|mean|interpret|why|who)\b/i.test(q))return
+ const key=canonical(ref[1])+' '+Number(ref[2])
+ sections??=indexSections()
+ const found=sections.get(key)
+ if(!found)return
+ const {doc,start,end}=found.reduce((a,b)=>a.end-a.start>=b.end-b.start?a:b)
+ const body=doc.text.slice(start,end).trimEnd()
+ const markers=[]
+ // A verse number must occur in sequence. Ignore references such as John 3:16.
+ for(const m of body.matchAll(/(?:^|\s)(\d{1,3})[.)]?(?=\s+\S)/g)){
+  if(Number(m[1])===markers.length+1)markers.push(m.index+m[0].search(/\d/))
+ }
+ let from=0,to=body.length
+ if(range){
+  const a=Number(range[1]),b=Number(range[2]||range[1])
+  if(a<1||b<a||b>markers.length)return {text:'I couldn’t locate that verse range in this passage.',source:doc.name}
+  from=markers[a-1];to=markers[b]??body.length
+ }
+ const cuts=[from,...markers.filter(n=>n>from&&n<to),to]
+ const lines=cuts.slice(1).map((n,i)=>body.slice(cuts[i],n).trim()).filter(Boolean)
+ if(!lines.length)return
+ const location=pos=>doc.offsets.findLast(x=>x.start<=start+pos)?.loc||doc.name
+ const first=location(from),last=location(to-1)
+ const source=first===last?first:first+'–'+last.split(' · p.').at(-1)
+ return {text:lines.join('\n'),source}
 }
