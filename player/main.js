@@ -28,9 +28,11 @@ app.whenReady().then(async()=>{
   if(typeof text!=='string'||text.length>600)return resolve(null)
   voice?.kill()
   const exe=path.join(app.isPackaged?process.resourcesPath:path.join(__dirname,'../.cache'),'Speech.exe')
-  const task=voice=execFile(exe,[profile.voice],{windowsHide:true,encoding:'buffer',timeout:18000,maxBuffer:8000000},(err,data)=>{
+  const task=voice=execFile(exe,[profile.voice,'--timed'],{windowsHide:true,encoding:'buffer',timeout:18000,maxBuffer:16000000},(err,data,metadata)=>{
    if(voice===task)voice=null
-   resolve(err?null:data)
+   let timing=null
+   try{if(metadata.length)timing=JSON.parse(metadata.toString('utf8'))}catch{}
+   resolve(err?null:{audio:data,timing})
   })
   task.stdin.on('error',()=>{});task.stdin.end(text)
  }))

@@ -285,7 +285,8 @@ window.TAS = window.TAS || {};
     const jawIn = Math.max(clamp(a.jaw * o.gain * o.jawGain, 0, 1.15), o.restOpen || 0);
     const jawOpen = jawIn * (1 - 0.12 * a.round) * (1 - seal) * openScale;
     const wide = clamp(a.wide * o.gain, 0, 1) * (1 - seal);
-    const round = clamp(a.round * o.gain, 0, 1) * (1 - 0.5 * seal);
+    const contact = clamp(a.contact || 0, 0, 1);
+    const round = clamp(a.round * o.gain, 0, 1) * (1 - 0.5 * seal) * (1 - contact);
     const teeth = clamp(a.teeth, 0, 1) * (1 - seal);
 
     /* Phrase-scale emphasis smoother (0.45 s) — needed here for the emotion
@@ -320,7 +321,9 @@ window.TAS = window.TAS || {};
     const sideS = 0.12 * vnoise(45, t * 0.11);            // mouth-corner imbalance, ±12%
     const browWander = 0.10 * vnoise(46, t * 0.5) * act0 * expr;
     const duch = nodSm * 0.30 * act0;                     // emphasis narrows the eyes
-    const smile = clamp(em.smile * emoInt + o.smileBias + a.energy * 0.06 * expr, -0.8, 1.1);
+    // Relax the corners during lip contact and the rounded W in "why".
+    const smile = clamp(em.smile * emoInt + o.smileBias + a.energy * 0.06 * expr, -0.8, 1.1)
+                * (1 - 0.65 * Math.max(contact, round));
     /* Brows respond to EMPHASIS, not to every wiggle of f0. Tracking pitch
        continuously made them flutter at syllable rate, and because the brow
        control point overlaps the eye socket that flutter was being transmitted
@@ -436,9 +439,11 @@ window.TAS = window.TAS || {};
        rule. The collapsed ring does the rest: every interior element —
        photo teeth stamp, cavity, tongue, AI patch — is clipped or faded by
        the aperture, so the closed mouth shows none of them. */
-    const mc = clamp(o.mouthClose || 0, 0, 1);
+    // Even at zero jaw opening, a portrait can show teeth. Close that
+    // original gap on bilabials too. Don't paint a seam on already shut lips.
+    const gapRest = (p.mouthBot.x - p.mouthTop.x) * g.dx + (p.mouthBot.y - p.mouthTop.y) * g.dy;
+    const mc = Math.max(clamp(o.mouthClose || 0, 0, 1), contact * smoothstep(0.006, 0.025, gapRest / mw));
     if (mc > 0.01) {
-      const gapRest = (p.mouthBot.x - p.mouthTop.x) * g.dx + (p.mouthBot.y - p.mouthTop.y) * g.dy;
       if (gapRest > 0.5) {
         /* CURTAIN closure, deliberately partial. Fully sealing by warp is
            impossible without artifacts: tight opposing margin pushes closed

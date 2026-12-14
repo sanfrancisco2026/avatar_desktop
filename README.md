@@ -4,6 +4,8 @@ Build a portable Windows x64 Electron chatbot from a portrait, an installed voic
 
 ## Start the creator
 
+To check pronunciation in a newly exported avatar, type **Pronounce B, P, M, Y**. The player uses US English phoneme timings when the Windows voice supplies compatible events. Otherwise it estimates timing from the reply and its audio. Rebuild older EXEs to include the new speech helper.
+
 1. Use Windows 10 or 11 x64 with .NET Framework 4.8 and [Node.js x64](https://nodejs.org/) 22.22 or newer.
 2. [Download the source ZIP](https://github.com/sanfrancisco2026/avatar_desktop/archive/refs/heads/main.zip) and extract it.
 3. Double-click **Start Creator.cmd**. The first launch needs internet for npm packages, Electron, MediaPipe models and NSIS. Allow about 2 GB of free disk space. The setup script checks SHA-256 hashes for the models and NSIS.

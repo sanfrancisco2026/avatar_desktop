@@ -15,6 +15,8 @@ for(const [w,n] of idf)idf.set(w,Math.log(1+(pages.length-n+.5)/(n+.5)))
 const uniq=a=>[...new Set(a)]
 module.exports=function answer(input){
  const q=input.trim().toLowerCase().replace(/[?!.,]+$/,'')
+ const practice=q.match(/^(?:(?:please )?(?:say|pronounce|read) (?:the )?(?:letters?[: ]+)?|letters?[: ]+)([a-z](?:[\s,;-]+(?:and\s+)?[a-z])*)$/)
+ if(practice)return {text:practice[1].replace(/\band\b/g,'').toUpperCase().match(/[A-Z]/g).join(', ')+'.'}
  if(/^(hi|hello|hey|help|good (morning|evening))$/.test(q))return {text:'Hello! Ask me about my saved sources.'}
  if(/^(thanks|thank you)/.test(q))return {text:'You’re welcome!'}
  const full=passage(q)

@@ -104,6 +104,20 @@ window.TAS = window.TAS || {};
   };
   const spell = (w) => { const o = []; for (const ch of w) if (LETTER[ch]) o.push(...LETTER[ch].split(" ")); return o; };
 
+  // Isolated letters are names, not their sound in a word. Leave ordinary
+  // prose (especially the article "a"), initials in URLs and acronyms alone.
+  const names = "ay bee see dee ee eff gee aitch eye jay kay el em en oh pea cue are ess tee you vee double-you ex why zee".split(" ");
+  const letterList = /^[a-z](?:(?:\s*[,;/–-]\s*|\s+)(?:and\s+)?[a-z])*[.!?]?$/i;
+  function speechText(text) {
+    const s = text.trim();
+    const name = ch => names[ch.toLowerCase().charCodeAt(0) - 97];
+    if (letterList.test(s)) {
+      const letters = s.replace(/\band\b/gi, "").match(/[a-z]/gi);
+      return letters.map(name).join(", ") + (s.match(/[.!?]$/)?.[0] || "");
+    }
+    return text.replace(/\bletter\s+([a-z])\b/gi, (_, ch) => "letter " + name(ch));
+  }
+
   /* Letter-to-sound rules, first match wins at each position. Sticky
      regexes: the consumed letters are the match, context is look-around.
      They aim at VISEME accuracy — s/z, t/d, th/dh share a mouth shape, so
@@ -256,6 +270,7 @@ window.TAS = window.TAS || {};
   function wordPhones(raw) {
     let w = raw.toLowerCase().replace(/^'+|'+$/g, "");
     if (!w) return [];
+    if (w.length === 1 && LETTER[w] && w !== "a") return spell(w);
     const bare = w.replace(/'/g, "");
     let ph, m;
     if (DICT[w]) ph = DICT[w].slice();
@@ -312,12 +327,19 @@ window.TAS = window.TAS || {};
     const re = /[A-Za-z]+(?:'[A-Za-z]+)*|\d[\d,]*(?:[.:]\d+)?(?:st|nd|rd|th)?|[.!?…]+|[,;:—–()\n]|[$%&+@=]/g;
     const words = [];
     const mixed = /[a-z]/.test(src);                           // ALL-CAPS text is shouting, not acronyms
-    const push = (w, raw) => { const ph = wordPhones(mixed && raw ? raw : w); if (ph.length) words.push({ w: w.toLowerCase(), ph, pause: 0 }); };
+    const listing = letterList.test(src.trim());
+    const push = (w, raw) => {
+      const letter = w.length === 1 && LETTER[w] && (listing || words[words.length - 1]?.w === "letter");
+      const ph = letter ? spell(w) : wordPhones(mixed && raw ? raw : w);
+      if (ph.length) words.push({ w: w.toLowerCase(), ph, pause: 0 });
+    };
     let m, dollars = false;
     while ((m = re.exec(src))) {
       const tok = m[0], c = tok[0];
       if (/[A-Za-z]/.test(c)) {
         const low = tok.toLowerCase();
+        if (listing && low === "and") continue;
+        if (listing && words.length) words[words.length - 1].pause = 1;
         if (ABBR[low] && src[re.lastIndex] === ".") { ABBR[low].split(" ").forEach((x) => push(x)); re.lastIndex++; }
         else push(low, tok);
       } else if (/\d/.test(c)) {
@@ -607,6 +629,24 @@ window.TAS = window.TAS || {};
     }
     if (!phones.length) return null;
 
+    if (mode === "aligned") {
+      // Vowels and nasals can both be strongly voiced. For the name "em"
+      // keep a readable EH before the lips meet. Give "why" a W onset
+      // even if the aligner assigned most of that glide to AY.
+      for (let k = 1; k < phones.length; k++) {
+        const left = phones[k - 1], right = phones[k];
+        if (left.w !== right.w) continue;
+        const word = words[left.w].w;
+        const frac = word === "m" && left.p === "EH" ? 0.47 :
+                     (word === "y" || word === "why") && left.p === "W" ? 0.24 : 0;
+        if (frac) {
+          const length = right.b - left.a;
+          const min = Math.min(Math.round(length * frac), word === "m" ? 9 : 5);
+          if (left.b - left.a < min) left.b = right.a = left.a + min;
+        }
+      }
+    }
+
     const sil = new Uint8Array(n).fill(1);
     const jw = new Float32Array(n), wd = new Float32Array(n).fill(NaN), rd = new Float32Array(n).fill(NaN);
     const te = new Float32Array(n).fill(NaN), se = new Float32Array(n);
@@ -641,12 +681,12 @@ window.TAS = window.TAS || {};
         }
       }
       if (SEAL[p]) {
-        /* A lip closure the eye can read needs ~50 ms. For /p b/ the real
-           closure is the quiet run just BEFORE the burst, so grow backwards
-           over quiet frames first; never into a neighbouring vowel. */
-        let a = q.a, b = q.b;
-        if (p !== "M") while (a > 0 && q.a - a < 3 && Lo[a - 1] < 0.16 && sil[a - 1]) a--;
-        while (b - a < 3 && b < n) b++;
+        // For timed phones the B/P burst is inside the phone. For inferred
+        // phones the detected quiet interval already ends at the burst.
+        const release = mode === "exact" && p !== "M" && len >= 5 ? Math.min(2, Math.round(len * 0.22)) : 0;
+        const b = q.b - release;
+        let a = Math.max(0, Math.min(q.a, b - 3));
+        if (p !== "M") while (a > 0 && q.a - a < 2 && Lo[a - 1] < 0.16 && sil[a - 1]) a--;
         for (let f = a; f < b; f++) se[f] = 1;
       }
     }
@@ -699,8 +739,8 @@ window.TAS = window.TAS || {};
         o.t1 = q.b / fps;
       }
     }
-    return { used: true, mode, score: opts._score === undefined ? 1 : opts._score, fit: opts._fit || null, phones: outPh, words: outW.filter(Boolean) };
+    return { used: true, mode, score: opts._score === undefined ? 1 : opts._score, fit: opts._fit || null, phones: outPh, words: outW.filter(Boolean), contact: se };
   }
 
-  T.viseme = { g2p, wordPhones, align, fuse, SHAPE, GLIDE, VOWEL, TUNE, enabled: true };
+  T.viseme = { g2p, wordPhones, speechText, align, fuse, SHAPE, GLIDE, VOWEL, TUNE, enabled: true };
 })(window.TAS);

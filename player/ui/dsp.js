@@ -332,6 +332,17 @@ window.TAS = window.TAS || {};
     antic(seal, 0.60);         // lips start closing before the stop lands
     antic(jaw, 0.55);
 
+    // A closure is a contact constraint. The low-pass filters otherwise
+    // leave a small gap on short stops and keep the next vowel half shut.
+    const contact = align?.contact;
+    if (contact) {
+      for (let f = 0; f < n; f++) {
+        if (contact[f]) seal[f] = 1;
+        else if (contact[f - 1]) seal[f] = Math.min(seal[f], 0.35);
+        else if (contact[f - 2]) seal[f] = Math.min(seal[f], 0.15);
+      }
+    }
+
     /* Anticipation smears each channel backwards independently, which lets
        spread and pucker overlap again even though they were made antagonistic
        per-frame above. Re-impose the constraint AFTER the smear: whichever
@@ -343,12 +354,12 @@ window.TAS = window.TAS || {};
       else { round[f] = clamp(r0 - w0 * 0.65, 0, 1); wide[f] = w0 * 0.12; }
     }
 
-    return { fps: FPS, n, dur: L / sr, jaw, wide, round, teeth, seal, energy, activity, pclock, pitch: pitchN, accent,
+    return { fps: FPS, n, dur: L / sr, jaw, wide, round, teeth, seal, contact, energy, activity, pclock, pitch: pitchN, accent,
              align: align && align.used ? align : null, alignTried: align,
              feat: { voiced, hfr, f1, f2, cen, f0 } };
   }
 
-  const KEYS_T = ["jaw", "wide", "round", "teeth", "seal", "energy", "activity", "pclock", "pitch", "accent"];
+  const KEYS_T = ["jaw", "wide", "round", "teeth", "seal", "contact", "energy", "activity", "pclock", "pitch", "accent"];
   const ZERO = { jaw: 0, wide: 0, round: 0, teeth: 0, seal: 0, energy: 0, activity: 0, pclock: 0, pitch: 0, accent: 0 };
   /* Channels that must HOLD past the end of the clip rather than decay to zero.
      pclock is a monotonic clock, not a pose: fading it out would run the head's

@@ -44,9 +44,10 @@ async function animate(){
  const rest={jaw:0,wide:0,round:0,teeth:0,energy:0,pitch:0,accent:0}
  let last=-1
  function frame(ms){
-  if(ms-last<(track?32:65))return requestAnimationFrame(frame)
+  if(ms-last<(track?15:65))return requestAnimationFrame(frame)
   last=ms
-  const t=ms/1000,a=track?T.dsp.sample(track,ctx.currentTime-start+.055):rest
+  const latency=track?Math.min(.4,ctx.outputLatency||ctx.baseLatency||0):0
+  const t=ms/1000,a=track?T.dsp.sample(track,ctx.currentTime-start-latency+.03):rest
   const f=T.rig.build(pts,geo,a,{gain:1,jawGain:1,sway:.72,expr:1,emotion:'friendly',smileBias:0,body:.32,blink:Math.max(0,1-Math.abs(t%4.7-3.1)*9),breathe:true,eyeContact:true,openScale:1},t)
   T.render.frame(f,{pts,mouth:f.mouth,strength:1,lipInner:geo.lipInner,down:{x:geo.dx,y:geo.dy},mouthWidth:geo.mouthW})
   img.hidden=true
@@ -78,22 +79,26 @@ async function speak(text,id){
  if(id!==turn)return
  const parts=speechParts(text)
  async function prepare(part){
-  const bytes=await avatar.speech(part)
+  const result=await avatar.speech(part)
   if(id!==turn)return
-  if(!bytes)throw Error('Speech unavailable')
-  return ctx.decodeAudioData(new Uint8Array(bytes).buffer)
+  if(!result)throw Error('Speech unavailable')
+  const buf=await ctx.decodeAudioData(new Uint8Array(result.audio).buffer)
+  const timing=result.timing
+  const valid=timing?.phones?.length && Math.abs(timing.duration-buf.duration)<.045
+  return {buf,opts:valid?{phones:timing.phones}:{text:part}}
  }
  const load=part=>prepare(part).catch(()=>null)
  let ready=load(parts[0])
  for(let i=0;i<parts.length;i++){
-  const buf=await ready
+  const segment=await ready
   if(id!==turn)return
-  if(!buf)throw Error('Speech unavailable')
-  track=T.dsp.analyse(buf,{text:parts[i]})
+  if(!segment)throw Error('Speech unavailable')
+  const {buf,opts}=segment
+  track=T.dsp.analyse(buf,opts)
   const current=src=ctx.createBufferSource()
   current.buffer=buf;current.connect(ctx.destination)
   const ended=new Promise(resolve=>{current.onended=resolve})
-  start=ctx.currentTime;current.start()
+  start=ctx.currentTime+.025;current.start(start)
   if(i+1<parts.length)ready=load(parts[i+1])
   await ended
   if(id!==turn)return

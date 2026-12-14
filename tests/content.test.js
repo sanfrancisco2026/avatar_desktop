@@ -9,6 +9,8 @@ test('first page and short answers are searchable, unrelated prompts decline',as
  entries.push(...chunks('The observatory opens on Saturdays.','Guide · p.1'))
  fs.writeFileSync(path.join(dir,'book.json'),JSON.stringify(entries))
  const answer=require(path.join(dir,'answer.js'))
+ assert.equal(answer('Pronounce B, P, M, Y').text,'B, P, M, Y.')
+ assert.equal(answer('Say the letters b p m and y').text,'B, P, M, Y.')
  assert.equal(answer('Hours?').text,'Hours: Noon.')
  assert.equal(answer('When does the observatory open?').source,'Guide · p.1')
  assert.equal(answer('Which galaxies are red?').source,undefined)
