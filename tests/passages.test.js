@@ -17,6 +17,7 @@ test('numbered passages cross pages, stop at the next heading, and speak in full
  ]
  fs.writeFileSync(path.join(dir,'book.json'),JSON.stringify(book))
  const answer=require(path.join(dir,'answer.js'))
+ answer.warm()
  const full=answer('Please provide the whole Psalm 91')
  assert.equal(full.text,['Title',...verses].join('\n'))
  assert.equal(full.source,'Sample.pdf · p.1–2')
@@ -29,5 +30,17 @@ test('numbered passages cross pages, stop at the next heading, and speak in full
  const splitter=script.slice(script.indexOf('function speechParts'),script.indexOf('async function speak'))
  const parts=vm.runInNewContext(splitter+';speechParts(input)',{input:full.text})
  assert.ok(parts.length>1&&parts.every(p=>p.length<=440))
+ assert.ok(parts[0].length<=120)
+ assert.ok(parts.slice(1).some(p=>p.length>150))
  assert.equal(parts.join(' ').replaceAll('\n',' '),full.text.replaceAll('\n',' '))
+ const split=vm.runInNewContext(splitter+';speechParts')
+ assert.equal(split('B, P, M, Y.').length,1)
+ const opening='This is the short first sentence.'
+ assert.equal(split(opening+' '+'Continue reading the next clause, '.repeat(12))[0],opening)
+ assert.equal(split(opening+'\n'+'A second sentence follows. '.repeat(12))[0],opening)
+ for(const text of ['x'.repeat(921),'word '.repeat(240).trim()]){
+  const segments=split(text)
+  assert.ok(segments.every(p=>p.length>0&&p.length<=440))
+  assert.equal(segments.join('').replaceAll(' ',''),text.replaceAll(' ',''))
+ }
 })

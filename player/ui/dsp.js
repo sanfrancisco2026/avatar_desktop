@@ -2,6 +2,20 @@
    dsp.js — audio → articulation + prosody track
    Everything here is plain DSP: no models, no network.
    ============================================================ */
+// This file is also the player's background worker entry point. Reuse the
+// same analysis and viseme code without accessing the DOM in the worker.
+if (typeof window === "undefined" && typeof importScripts === "function") {
+  self.window = self;
+  importScripts("viseme.js");
+  self.onmessage = ({data: {channels, sampleRate, opts}}) => {
+    const track = self.TAS.dsp.analyse({
+      length: channels[0].length, numberOfChannels: channels.length, sampleRate,
+      getChannelData: i => channels[i]
+    }, opts);
+    delete track.feat;
+    self.postMessage(track);
+  };
+}
 window.TAS = window.TAS || {};
 (function (T) {
   "use strict";

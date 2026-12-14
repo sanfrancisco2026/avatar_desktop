@@ -12,6 +12,31 @@ test("letter names are independent of their word-initial sounds",()=>{
  assert.equal(viseme.wordPhones("yellow")[0],"Y")
 })
 
+test("one Windows speech session frames each reply and resets phoneme timing",{skip:!fs.existsSync(helper)},t=>{
+ const voices=spawnSync(helper,[],{windowsHide:true}).stdout.toString().trim().split(/\r?\n/)
+ const name=voices.find(v=>/^Microsoft (David|Zira) Desktop$/.test(v))
+ if(!name)return t.skip("David and Zira unavailable")
+ const prompts=["B, P, M, Y.","First line.\nSecond line.","B, P, M, Y."]
+ const input=prompts.map(s=>Buffer.from(s).toString("base64")+"\n").join("")
+ const {stdout,status}=spawnSync(helper,[name,"--server"],{input,windowsHide:true,maxBuffer:16000000,timeout:18000})
+ assert.equal(status,0)
+ let offset=0
+ for(const [i] of prompts.entries()){
+  const size=stdout.readUInt32LE(offset),extra=stdout.readUInt32LE(offset+4)
+  offset+=8
+  const wav=stdout.subarray(offset,offset+size)
+  assert.equal(wav.toString("ascii",0,4),"RIFF")
+  assert.equal(wav.readUInt32LE(4)+8,wav.length)
+  offset+=size
+  const {phones,duration}=JSON.parse(stdout.toString("utf8",offset,offset+extra))
+  offset+=extra
+  const seconds=wav.readUInt32LE(wav.indexOf("data")+4)/wav.readUInt32LE(28)
+  assert.ok(Math.abs(seconds-duration)<.045)
+  if(i!==1)assert.equal(phones.map(x=>x.p).join(" "),"B IY P IY EH M W AY")
+ }
+ assert.equal(offset,stdout.length)
+})
+
 test("installed US voices supply calibrated phonemes, including pauses",{skip:!fs.existsSync(helper)},t=>{
  const run=(args,input="")=>spawnSync(helper,args,{input,windowsHide:true,maxBuffer:16000000})
  const voices=run([]).stdout.toString().trim().split(/\r?\n/).filter(v=>/^Microsoft (David|Zira) Desktop$/.test(v))

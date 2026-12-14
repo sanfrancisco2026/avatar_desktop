@@ -1,7 +1,46 @@
 const $=s=>document.querySelector(s), T=window.TAS, canvas=$('canvas'), img=$('img')
 let muted=false,ctx,src,track,start,turn=0,pass=false
+let worker,analysis
+function openWorker(){
+ try{
+  const active=worker=new Worker('dsp.js')
+  active.onmessage=e=>{
+   if(active!==worker)return
+   const job=analysis;analysis=null
+   job?.resolve(e.data)
+  }
+  active.onerror=e=>{
+   e.preventDefault()
+   if(active!==worker)return
+   worker.terminate();worker=null
+   const job=analysis;analysis=null
+   job?.resolve(null)
+  }
+ }catch{worker=null}
+}
+openWorker()
+// Opening the Windows output device can take several hundred milliseconds.
+// Do it during startup, with a retry on first speech if the device was busy.
+try{ctx=new AudioContext()}catch{}
+// One segment in flight. Keep the original audio for playback and only
+// transfer copies to the worker. A missing worker falls back to local DSP.
+async function analyse(buf,opts,id){
+ if(worker){
+  const channels=Array.from({length:buf.numberOfChannels},(_,i)=>buf.getChannelData(i).slice())
+  const result=await new Promise(resolve=>{
+   analysis={resolve}
+   worker.postMessage({channels,sampleRate:buf.sampleRate,opts},channels.map(c=>c.buffer))
+  })
+  if(result||id!==turn)return result
+ }
+ return T.dsp.analyse(buf,opts)
+}
 function stop(){
  turn++;avatar.control('stop');src?.stop();src=null;track=null
+ if(analysis){
+  worker.terminate();analysis.resolve(null);analysis=null
+  openWorker()
+ }
 }
 $('#exit').onclick=()=>avatar.control('close')
 $('#min').onclick=()=>avatar.control('minimize')
@@ -62,11 +101,23 @@ animate().catch(console.error)
 function speechParts(text){
  const parts=[]
  let rest=text.trim()
- while(rest.length>440){
-  const head=rest.slice(0,440)
-  let cut=Math.max(head.lastIndexOf('\n'),head.lastIndexOf('. ')+1,head.lastIndexOf('? ')+1,head.lastIndexOf('! ')+1)
-  if(cut<150)cut=head.lastIndexOf(' ')
-  if(cut<1)cut=440
+ // Prefer a short opening sentence or clause, then larger chunks for
+ // continuous delivery. Leave short answers and long single words intact.
+ while(rest.length>(parts.length?440:150)){
+  const limit=parts.length?440:120
+  const head=rest.slice(0,limit)
+  let cut
+  if(!parts.length){
+   const sentence=head.match(/^[\s\S]{27,}?(?:[.!?](?=\s)|\n)/)
+   cut=sentence?sentence[0].length:Math.max(head.lastIndexOf(', ')+1,head.lastIndexOf('; ')+1,head.lastIndexOf(': ')+1)
+  }else{
+   cut=Math.max(head.lastIndexOf('\n'),head.lastIndexOf('. ')+1,head.lastIndexOf('? ')+1,head.lastIndexOf('! ')+1)
+  }
+  if(cut<(parts.length?150:28))cut=head.lastIndexOf(' ')
+  if(cut<1){
+   cut=rest.search(/\s/)
+   if(cut<1||cut>440)cut=440
+  }
   parts.push(rest.slice(0,cut).trim())
   rest=rest.slice(cut).trimStart()
  }
@@ -75,30 +126,31 @@ function speechParts(text){
 }
 async function speak(text,id){
  ctx??=new AudioContext()
- await ctx.resume()
- if(id!==turn)return
  const parts=speechParts(text)
  async function prepare(part){
   const result=await avatar.speech(part)
   if(id!==turn)return
   if(!result)throw Error('Speech unavailable')
   const buf=await ctx.decodeAudioData(new Uint8Array(result.audio).buffer)
+  if(id!==turn)return
   const timing=result.timing
   const valid=timing?.phones?.length && Math.abs(timing.duration-buf.duration)<.045
-  return {buf,opts:valid?{phones:timing.phones}:{text:part}}
+  const opts=valid?{phones:timing.phones}:{text:part}
+  return {buf,motion:await analyse(buf,opts,id)}
  }
  const load=part=>prepare(part).catch(()=>null)
  let ready=load(parts[0])
+ if(ctx.state==='suspended')await ctx.resume()
  for(let i=0;i<parts.length;i++){
   const segment=await ready
   if(id!==turn)return
   if(!segment)throw Error('Speech unavailable')
-  const {buf,opts}=segment
-  track=T.dsp.analyse(buf,opts)
+  const {buf,motion}=segment
+  track=motion
   const current=src=ctx.createBufferSource()
   current.buffer=buf;current.connect(ctx.destination)
   const ended=new Promise(resolve=>{current.onended=resolve})
-  start=ctx.currentTime+.025;current.start(start)
+  start=ctx.currentTime;current.start(start)
   if(i+1<parts.length)ready=load(parts[i+1])
   await ended
   if(id!==turn)return

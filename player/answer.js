@@ -80,13 +80,14 @@ module.exports=function answer(input){
  return best||{text:'I couldn’t find that in my saved sources. Try different keywords.'}
 }
 
-// Join chunks in source order, keeping page offsets for citations. Build only
-// when a numbered passage is requested, independently of keyword ranking.
+// Join chunks in source order, keeping page offsets for citations. The player
+// warms this index while loading the window, ahead of the first question.
 const titles = 'Genesis|Exodus|Leviticus|Numbers|Deuteronomy|Joshua|Judges|Ruth|[12] Samuel|[12] Kings|[12] Chronicles|Ezra|Nehemiah|Esther|Job|Psalms?|Proverbs|Ecclesiastes|Song of Solomon|Song of Songs|Isaiah|Jeremiah|Lamentations|Ezekiel|Daniel|Hosea|Joel|Amos|Obadiah|Jonah|Micah|Nahum|Habakkuk|Zephaniah|Haggai|Zechariah|Malachi|Matthew|Mark|Luke|[123] John|John|Acts|Romans|[12] Corinthians|Galatians|Ephesians|Philippians|Colossians|[12] Thessalonians|[12] Timothy|Titus|Philemon|Hebrews|James|[12] Peter|Jude|Revelation|Tobit|Judith|Wisdom|Sirach|Baruch|[12] Maccabees|Chapter|Section|Article|Lesson|Part'
 const request=new RegExp('\\b('+titles+'|ps\\.?)\\s+(?:chapter\\s+)?(\\d{1,4})\\b','i')
 const heading=new RegExp('\\b('+titles+')\\s+(\\d{1,4})\\b(?!:\\d)(?:\\s+([A-Z]{2,8})\\s+\\[Online\\])?','gi')
 const canonical=s=>s.toLowerCase().replace(/^(psalms|ps\.?)$/,'psalm')
 let sections
+module.exports.warm=()=>{sections??=indexSections()}
 function indexSections(){
  const docs=[]
  for(const {t,loc} of pages){

@@ -27,6 +27,8 @@ npm.cmd start
 
 Drag the avatar to move it. Type a question and press Enter. The speaker toggles speech. Esc dismisses an answer. Use the minus button to minimize and the side × to exit.
 
+The player prepares the passage index, Windows voice and audio device when it opens. Long answers appear in full while the avatar starts speaking a short opening phrase. It prepares the following audio and lip movements in the background. Ask another question to interrupt playback. Rebuild earlier exports to include these changes.
+
 ## Website snapshots
 
 Enter a public URL under **Knowledge base**. Choose **This page only** or a site limit, then click **Import site**. Review the page counts and expand **View URLs** to inspect the sources and up to ten errors. Remove a snapshot with ×. Importing the same starting page again replaces its previous snapshot on success.
