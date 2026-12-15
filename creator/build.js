@@ -2,9 +2,23 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
 const {randomUUID}=require('node:crypto')
 const exec=require('node:util').promisify(require('node:child_process').execFile)
 const root=path.resolve(__dirname,'..')
-const files=['package.json','main.js','bridge.js','answer.js','ui/index.html','ui/style.css','ui/chat.js','ui/dsp.js','ui/viseme.js','ui/rig.js','ui/render.js']
+const files=['package.json','main.js','bridge.js','answer.js','rerank.js','recognition.js','ui/mic.js','ui/index.html','ui/style.css','ui/chat.js','ui/dsp.js','ui/viseme.js','ui/rig.js','ui/render.js']
+// Native modules and the local model must be real files outside the ASAR.
+async function copyRanking(resources){
+ const ranking=path.join(resources,'ranking')
+ await fs.mkdir(ranking,{recursive:true})
+ for(const f of ['reranker.onnx','qa.onnx','reranker-vocab.txt','MiniLM-LICENSE.txt','ORT-LICENSE.txt','ORT-ThirdPartyNotices.txt']){
+  await fs.copyFile(path.join(root,'.cache',f),path.join(ranking,f))
+ }
+ await fs.copyFile(path.join(root,'MODEL-NOTICES.txt'),path.join(ranking,'MODEL-NOTICES.txt'))
+ for(const file of ['onnxruntime-node/package.json','onnxruntime-node/dist','onnxruntime-node/bin/napi-v6/win32/x64',
+                    'onnxruntime-common/package.json','onnxruntime-common/dist/cjs']){
+  const f=path.join('node_modules',file)
+  await fs.cp(path.join(root,f),path.join(ranking,f),{recursive:true})
+ }
+}
 async function build({portrait,voice,book},destination,progress=()=>{}){
- if(!book?.length||!book.every(c=>typeof c.t==='string'&&typeof c.loc==='string'))throw Error('Add readable documents.')
+ if(!book?.length||!book.every(c=>typeof c.t==='string'&&c.t.trim()&&typeof c.loc==='string'))throw Error('Import a website, upload a document or paste readable text.')
  if(!portrait?.pts?.chin||!portrait.png||!Number.isFinite(portrait.h))throw Error('Choose a portrait first.')
  if(path.extname(destination).toLowerCase()!=='.exe')throw Error('Choose an .exe filename.')
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'avatar-'))
@@ -25,6 +39,10 @@ async function build({portrait,voice,book},destination,progress=()=>{}){
   const exe=path.join(dist,'Desktop Avatar.exe')
   await fs.rename(path.join(dist,'electron.exe'),exe)
   await fs.copyFile(path.join(root,'.cache/Speech.exe'),path.join(resources,'Speech.exe'))
+  await fs.cp(path.join(root,'.cache/stt'),path.join(resources,'stt'),{recursive:true})
+  await fs.copyFile(path.join(root,'.cache/ggml-base-q5_1.bin'),path.join(resources,'ggml-base-q5_1.bin'))
+  await fs.copyFile(path.join(root,'VOICE-NOTICES.txt'),path.join(resources,'VOICE-NOTICES.txt'))
+  await copyRanking(resources)
   for(const f of ['app.ico','portable.nsi'])await fs.copyFile(path.join(root,f),path.join(dir,f))
   await exec(path.join(root,'node_modules/rcedit/bin/rcedit-x64.exe'),[exe,'--set-icon','app.ico','--set-version-string','ProductName','Desktop Avatar','--set-version-string','FileDescription','Desktop Avatar'],{cwd:dir,windowsHide:true})
   const {createPackage}=await import('@electron/asar')

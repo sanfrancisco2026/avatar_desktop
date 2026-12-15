@@ -7,9 +7,10 @@ app.whenReady().then(()=>{
  const win=new BrowserWindow({width:1030,height:790,minWidth:810,minHeight:660,backgroundColor:'#f6f5ef',icon:path.resolve(__dirname,'../app.ico'),webPreferences:{preload:path.join(__dirname,'bridge.js'),sandbox:true,contextIsolation:true,nodeIntegration:false}})
  win.webContents.setWindowOpenHandler(()=>({action:'deny'}))
  win.webContents.on('will-navigate',e=>e.preventDefault())
- win.webContents.session.setPermissionRequestHandler((_,__,cb)=>cb(false))
+ require('../player/recognition').installMic(win,path.join(__dirname,'index.html'),path.join(__dirname,'../.cache'))
  const voices=execFileSync(speech,[],{encoding:'utf8',windowsHide:true}).trim().split(/\r?\n/).filter(Boolean)
  ipcMain.handle('voices',()=>voices)
+ ipcMain.handle('rank',(_,query,passages,check)=>require('../player/rerank').rank(query,passages,check))
  ipcMain.handle('preview',(_,voice)=>new Promise((resolve,reject)=>{
   if(!voices.includes(voice))return reject(Error('Unknown voice'))
   const child=execFile(speech,[voice],{encoding:'buffer',windowsHide:true,timeout:15000,maxBuffer:4000000},(err,data)=>err?reject(err):resolve(data))

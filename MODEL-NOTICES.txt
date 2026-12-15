@@ -1,0 +1,20 @@
+Local answer search in Avatar Desktop
+
+The bundled models are unchanged quantized ONNX conversions. Questions and passages are processed locally.
+
+MS MARCO MiniLM L6 v2, by the cross-encoder / Sentence Transformers authors.
+https://huggingface.co/cross-encoder/ms-marco-MiniLM-L6-v2
+Quantized ONNX conversion and vocabulary by Xenova
+https://huggingface.co/Xenova/ms-marco-MiniLM-L-6-v2/tree/a09144355adeed5f58c8ed011d209bf8ee5a1fec
+Apache License 2.0. See MiniLM-LICENSE.txt.
+
+BERT base uncased fine-tuned for SQuAD 2.0, by deepset.
+https://huggingface.co/deepset/bert-base-uncased-squad2
+Quantized ONNX conversion by the ONNX community
+https://huggingface.co/onnx-community/bert-base-uncased-squad2-ONNX/tree/f48ba2156677a06eed56b16137d9260419aca6a8
+Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+ONNX Runtime 1.22.0, Microsoft Corporation
+https://github.com/microsoft/onnxruntime/tree/v1.22.0
+See ORT-LICENSE.txt and ORT-ThirdPartyNotices.txt.

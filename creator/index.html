@@ -1,9 +1,9 @@
 <!doctype html><html lang="en"><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' blob: data:; media-src blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'">
-<title>Avatar Desktop • Website &amp; document creator</title><link rel="stylesheet" href="style.css">
+<title>Avatar Desktop • Offline answer search</title><link rel="stylesheet" href="style.css">
 <body><main><header><b>◉ &nbsp; AVATAR DESKTOP</b><span>Windows x64 &nbsp; / &nbsp; Local build</span></header>
 <h1>Create your desktop avatar</h1>
-<p>Build a talking assistant that answers questions from websites and documents.</p>
+<p>Choose what your avatar knows. It will answer from the sources you include, even offline.</p>
 <div class="grid">
 <section><div id="stage"><img hidden alt="Portrait cutout"><div id="empty"><svg viewBox="0 0 100 100"><circle cx="50" cy="34" r="19"/><path d="M14 87Q17 57 50 57T86 87"/></svg><strong>Portrait preview</strong><p>Use a front-facing photo of one person.</p></div></div>
 <button id="choose">Choose portrait</button><input hidden type="file" id="photo" accept="image/jpeg,image/png,image/webp">
@@ -11,16 +11,41 @@
 <article>
 <label for="voice">Voice</label>
 <div class="row"><select id="voice"></select><button id="listen">▷ &nbsp; Listen</button></div>
-<p>Uses voices installed on Windows.</p>
-<hr><label for="docs">Knowledge base</label>
+<p>Uses voices installed on Windows. Each exported avatar also accepts spoken questions offline.</p>
+<hr>
+<fieldset id="sources">
+<legend>Knowledge sources</legend>
+<div class="choices">
+<label><input type="radio" name="mode" value="web"><span>Web link</span></label>
+<label><input type="radio" name="mode" value="content"><span>Upload content</span></label>
+<label><input type="radio" name="mode" value="both" checked><span>Both</span></label>
+</div>
+</fieldset>
+<div id="webPanel">
 <div class="row"><input type="url" id="url" placeholder="https://yourwebsite.com" aria-label="Website URL"><button id="importSite">Import site</button><button id="cancelSite" hidden>Cancel</button></div>
 <div class="scope"><label for="limit">Public pages to check</label><select id="limit"><option value="1">This page only</option><option value="50">Up to 50</option><option value="200" selected>Up to 200</option><option value="1000">Up to 1,000</option></select></div>
-<p id="siteStatus" role="status">Follows links and sitemaps on this site. Saves text for offline use.</p>
-<button id="add">＋ &nbsp; Add documents</button><input hidden id="docs" type="file" multiple accept=".txt,.md,.csv,.docx,.pdf">
+<p id="siteStatus" role="status">Import a public page or follow links on the same site.</p>
+</div>
+<div id="contentPanel">
+<button id="add">＋ &nbsp; Upload files</button><input hidden id="docs" type="file" multiple accept=".txt,.md,.csv,.docx,.pdf">
 <p>PDF, DOCX, TXT, Markdown or CSV · Up to 30 MB each</p>
+<textarea id="notes" aria-label="Pasted content" placeholder="Or paste text here…"></textarea>
+</div>
 <div id="list"></div>
-<textarea id="notes" aria-label="Additional knowledge" placeholder="Or paste information your avatar should know…"></textarea>
+<p id="included" role="status"></p>
 </article></div>
+<details id="trial">
+<summary>Test a question before exporting</summary>
+<form id="ask" class="row">
+<input id="question" aria-label="Test question" placeholder="Ask about your sources…" maxlength="400" required>
+<button type="button" id="mic" aria-label="Ask by voice"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4m-4 0h8"/></svg></button>
+<button id="tryAnswer">Ask</button>
+</form>
+<p id="micStatus" role="status"></p>
+<p id="trialHelp">Ask for a specific fact or an overview. Check the source shown with each answer.</p>
+<div id="sampleAnswer" role="status"></div>
+<p id="sampleSources"></p>
+</details>
 <footer><div><strong>Portable Windows app</strong><p>The EXE includes the portrait and text. Only share it with trusted recipients.</p></div><button id="generate" disabled>Generate &amp; save EXE ↓</button></footer>
 <div role="status" id="status"></div><button id="reveal" hidden>Show in folder</button>
-</main><script src="../player/ui/dsp.js"></script><script src="../player/ui/rig.js"></script><script src="lips.js"></script><script src="matte.js"></script><script type="module" src="app.mjs"></script></body></html>
+</main><script src="../player/answer.js"></script><script src="../player/ui/dsp.js"></script><script src="../player/ui/rig.js"></script><script src="../player/ui/mic.js"></script><script src="lips.js"></script><script src="matte.js"></script><script type="module" src="app.mjs"></script></body></html>

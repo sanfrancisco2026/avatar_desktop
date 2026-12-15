@@ -3,9 +3,14 @@
 <title>Desktop Avatar</title>
 <link rel="stylesheet" href="style.css">
 <body>
-<section id="bubble" aria-live="polite"><header><span></span>Desktop Avatar<button id="hide" title="Dismiss reply" aria-label="Dismiss reply">×</button></header>
+<section id="bubble" aria-live="polite"><header><span></span>Desktop Avatar<button id="expand" aria-expanded="false" aria-controls="reply source" hidden>Expand</button><button id="hide" title="Dismiss reply" aria-label="Dismiss reply">×</button></header>
 <div id="reply">Hello! What would you like to know?</div><small id="source"></small></section>
 <div id="figure" title="Drag to move"><img src="portrait.png" draggable="false" alt="Avatar"><canvas></canvas></div>
-<nav><button id="sound" aria-label="Mute" title="Mute"><svg viewBox="0 0 24 24"><path d="M11 4 5 9H2v6h3l6 5zM15 8q4 4 0 8M18 5q7 7 0 14"/></svg></button><button id="min" title="Minimize" aria-label="Minimize">−</button><button id="exit" title="Quit" aria-label="Quit">×</button></nav>
-<form><input aria-label="Ask a question" maxlength="400" required autocomplete="off" placeholder="Ask a question…" autofocus><button id="send" title="Ask" aria-label="Ask"><svg viewBox="0 0 24 24"><path d="M12 20V4M5 11l7-7 7 7"/></svg></button></form>
-<script src="dsp.js"></script><script src="viseme.js"></script><script src="rig.js"></script><script src="render.js"></script><script src="points.js"></script><script src="chat.js"></script></body></html>
+<nav><button id="sound" aria-label="Mute" title="Mute" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4 5 9H2v6h3l6 5zM15 8q4 4 0 8M18 5q7 7 0 14"/><path class="slash" d="M3 3l18 18"/></svg></button><button id="min" title="Minimize" aria-label="Minimize">−</button><button id="exit" title="Quit" aria-label="Quit">×</button></nav>
+<form>
+<div id="micStatus" role="status"></div>
+<input aria-label="Ask a question" maxlength="400" required autocomplete="off" placeholder="Ask a question…" autofocus>
+<button type="button" id="mic" aria-label="Ask by voice"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4m-4 0h8"/></svg></button>
+<button id="send" title="Ask" aria-label="Ask"><svg viewBox="0 0 24 24"><path d="M12 20V4M5 11l7-7 7 7"/></svg></button>
+</form>
+<script src="dsp.js"></script><script src="viseme.js"></script><script src="rig.js"></script><script src="render.js"></script><script src="points.js"></script><script src="mic.js"></script><script src="chat.js"></script></body></html>

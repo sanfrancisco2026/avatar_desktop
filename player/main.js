@@ -66,7 +66,8 @@ app.whenReady().then(async()=>{
   webPreferences:{preload:path.join(__dirname,'bridge.js'),contextIsolation:true,nodeIntegration:false,sandbox:true,devTools:false}})
  win.webContents.setWindowOpenHandler(()=>({action:'deny'}))
  win.webContents.on('will-navigate',e=>e.preventDefault())
- win.webContents.session.setPermissionRequestHandler((_,__,cb)=>cb(false))
+ require('./recognition').installMic(win,path.join(__dirname,'ui/index.html'),
+  app.isPackaged?process.resourcesPath:path.join(__dirname,'../.cache'))
  ipcMain.on('control',(_,cmd)=>{
   if(cmd==='close')win.close()
   if(cmd==='minimize')win.minimize()
@@ -78,7 +79,8 @@ app.whenReady().then(async()=>{
  const loaded=win.loadFile(path.join(__dirname,'ui/index.html'))
  const answer=require('./answer')
  answer.warm()
- ipcMain.handle('ask',(_,q)=>answer(String(q).slice(0,400)))
+ const {rank}=require('./rerank')
+ ipcMain.handle('ask',(_,q)=>answer(String(q).slice(0,400),rank))
  ipcMain.handle('speech',(_,text)=>new Promise(resolve=>{
   if(typeof text!=='string'||!text.trim()||text.length>600)return resolve(null)
   cancelSpeech()

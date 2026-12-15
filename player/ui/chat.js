@@ -42,13 +42,24 @@ function stop(){
   openWorker()
  }
 }
-$('#exit').onclick=()=>avatar.control('close')
-$('#min').onclick=()=>avatar.control('minimize')
-$('#hide').onclick=()=>{$('#bubble').hidden=true;stop()}
-const sound=$('#sound'),icon=sound.innerHTML
+const mic=attachQuestionMic({
+ button:$('#mic'),input:$('input'),status:$('#micStatus'),before:stop,
+ transcribe:(wav,lang)=>avatar.transcribe(wav,lang),cancelMic:avatar.cancelMic,
+ submit:question=>{$('input').value=question;$('form').requestSubmit()}
+})
+$('#exit').onclick=()=>{mic.cancel();avatar.control('close')}
+$('#min').onclick=()=>{mic.cancel();avatar.control('minimize')}
+$('#hide').onclick=()=>{mic.cancel();$('#bubble').hidden=true;stop()}
+function expandReply(open){
+ $('#bubble').classList.toggle('expanded',open)
+ $('#expand').textContent=open?'Collapse':'Expand'
+ $('#expand').setAttribute('aria-expanded',String(open))
+}
+$('#expand').onclick=()=>expandReply(!$('#bubble').classList.contains('expanded'))
+const sound=$('#sound')
 sound.onclick=()=>{
  muted=!muted;stop()
- sound.innerHTML=muted?'∕':icon
+ sound.setAttribute('aria-pressed',String(muted))
  sound.classList.toggle('muted',muted)
  sound.title=muted?'Unmute':'Mute'
  sound.setAttribute('aria-label',sound.title)
@@ -64,12 +75,22 @@ $('form').onsubmit=async e=>{
  if(!question)return
  input.value='';input.focus();stop()
  let id=turn
- const {text,source}=await avatar.ask(question)
+ const checking=setTimeout(()=>{
+  if(id!==turn)return
+  expandReply(false)
+  $('#reply').textContent='Checking the saved sources…'
+  $('#source').textContent=''
+  $('#expand').hidden=true
+  $('#bubble').hidden=false
+ },180)
+ const {text,display,source}=await avatar.ask(question).catch(()=>({text:'I couldn’t check the saved sources. Please try again.'})).finally(()=>clearTimeout(checking))
  if(id!==turn)return
- $('#reply').textContent=text;$('#reply').scrollTop=0
+ expandReply(false)
+ $('#reply').textContent=display||text;$('#reply').scrollTop=0
  $('#source').textContent=source?source:''
  $('#source').scrollTop=0
  $('#bubble').hidden=false
+ $('#expand').hidden=!['#reply','#source'].some(s=>$(s).scrollHeight>$(s).clientHeight)
  if(muted)return
  try{
   await speak(text,id)

@@ -21,6 +21,8 @@ test('numbered passages cross pages, stop at the next heading, and speak in full
  const full=answer('Please provide the whole Psalm 91')
  assert.equal(full.text,['Title',...verses].join('\n'))
  assert.equal(full.source,'Sample.pdf · p.1–2')
+ assert.equal(answer('Please red-sum 91.').text,full.text)
+ assert.equal(answer('RedSOM 91').text,full.text)
  assert.equal(answer('Psalms 91:1-16').text,verses.join('\n'))
  assert.equal(answer('Psalm 91 verses 5 through 8').text,verses.slice(4,8).join('\n'))
  assert.equal(answer('Psalm 91:16').text,verses.at(-1))

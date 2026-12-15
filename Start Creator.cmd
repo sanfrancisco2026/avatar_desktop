@@ -7,7 +7,10 @@ if errorlevel 1 (
  pause
  exit /b 1
 )
-if not exist "node_modules\electron\cli.js" (
+if not exist "node_modules\onnxruntime-node\dist\index.js" (
+ call npm.cmd ci
+ if errorlevel 1 goto failed
+) else if not exist "node_modules\electron\cli.js" (
  call npm.cmd ci
  if errorlevel 1 goto failed
 )
