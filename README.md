@@ -1,5 +1,7 @@
 # Avatar Desktop
 
+For the offline browser version, see [Avatar Studio for web](web/README.md). It includes Creator, chat, local speech and portable `.avatar` files. Clone with Git LFS to get the bundled models.
+
 Read the [architecture overview and model inventory](arch/README.md), [high-level design](arch/HLD.md), [runtime architecture](arch/architecture.md) and [offline verification procedure](arch/offline-checks.md).
 
 Build a portable Windows x64 Electron chatbot from a portrait, an installed voice and a website, uploaded content or both. The creator runs locally. Each exported EXE opens directly into a transparent, draggable avatar with a chat box. The editor, file pickers and build tools stay on the creator's PC.

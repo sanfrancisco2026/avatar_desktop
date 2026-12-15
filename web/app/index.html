@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f7f8fd">
+<title>Avatar Studio · Talk</title>
+<link rel="icon" href="assets/icon.svg">
+<link rel="manifest" href="app.webmanifest">
+<link rel="stylesheet" href="studio.css">
+<script src="icons.js" defer></script>
+<script type="module" src="boot.mjs"></script>
+</head>
+<body>
+<header class="mast">
+ <a class="brand" href="#talk"><img alt="" width="38" height="38" src="assets/icon.svg">Avatar Studio</a>
+ <nav aria-label="Workspace">
+  <a href="#talk" data-nav="talk"><i data-icon="chat"></i>Chat</a>
+  <a href="#create" data-nav="create"><i data-icon="sliders"></i>Creator</a>
+  <a href="#library" data-nav="library"><i data-icon="grid"></i>Library</a>
+ </nav>
+ <div class="top-actions">
+  <button id="offline" title="Offline settings" aria-label="Offline settings" class="quiet"><span class="dot"></span><span id="connect">Preparing…</span></button>
+  <button class="secondary open-file" id="open"><i data-icon="folder"></i> Open avatar</button>
+ </div>
+</header>
+<input hidden type="file" id="avatar-file" accept=".avatar">
+<main>
+ <div class="workspace" id="workspace">
+  <section class="stage" aria-label="Avatar preview">
+   <div class="pattern"></div>
+   <span class="orbit o1"></span><span class="orbit o2"></span><span class="orbit o3"></span>
+   <div class="stage-header"><button id="switch" class="glass"><i data-icon="users"></i><span id="stage-name">Mira</span><i data-icon="down"></i></button>
+   <button class="glass round" id="focus" title="Player only" aria-label="Player only"><i data-icon="expand"></i></button></div>
+   <div id="figure"><img id="portrait" src="assets/mira.png" alt="Mira"><canvas hidden></canvas></div>
+   <div class="indicator" id="presence"><span class="meter" aria-hidden="true"><b></b><b></b><b></b><b></b><b></b></span><span id="activity">Ready to chat</span></div>
+  </section>
+  <section class="chat" id="talk" aria-label="Conversation">
+   <div class="chat-head">
+    <button class="subtle" id="sources"><i data-icon="book"></i><span id="source-label">1 source</span><i data-icon="down"></i></button>
+    <div class="tools">
+     <button class="round" id="new" title="New chat" aria-label="New chat"><i data-icon="reset"></i></button>
+     <button class="round" id="mute" aria-pressed="false" aria-label="Mute replies" title="Mute replies"><svg viewBox="0 0 24 24"><path d="M11 4 5 9H2v6h3l6 5zM15 8q4 4 0 8M18 5q7 7 0 14"/><path class="slash" d="M3 3l18 18"/></svg></button>
+    </div>
+   </div>
+   <div class="conversation" id="conversation">
+    <div id="welcome">
+     <div class="spark" data-icon="spark"></div>
+     <h1>Hi, I’m <span id="greet-name">Mira</span>.</h1>
+     <p id="greeting">Your guide to Avatar Studio. Ask me a question or try one of these.</p>
+     <div id="prompts"></div>
+    </div>
+    <div id="messages" role="log" aria-live="polite" aria-relevant="additions text"></div>
+   </div>
+   <div class="composer">
+    <div id="playbar"><span id="mic-status" role="status"></span><button id="stop" hidden><i data-icon="stop"></i>Stop</button></div>
+    <form id="ask">
+     <input id="question" placeholder="Ask Mira anything…" autocomplete="off" maxlength="400" aria-label="Ask a question" required>
+     <button class="round" type="button" id="mic" title="Ask by voice" aria-label="Ask by voice"><i data-icon="mic"></i></button>
+     <button class="primary round" id="send" title="Send question" aria-label="Send question"><i data-icon="up"></i></button>
+    </form>
+    <div class="local-note"><i data-icon="lock"></i> Your conversation stays on this device</div>
+   </div>
+  </section>
+  <section id="create" class="editor" hidden>
+   <div class="title-row"><h1 id="editor-title">Create an avatar</h1><button class="subtle" id="clear">Start over</button></div>
+   <div class="edit-scroll">
+    <div class="portrait-row">
+      <button class="secondary" id="select-photo"><i data-icon="image"></i> Choose portrait</button>
+      <span>One face · JPG, PNG or WebP</span>
+      <input hidden type="file" id="photo" accept="image/jpeg,image/png,image/webp">
+    </div>
+    <label for="name">Name</label><input class="field" id="name" maxlength="40" placeholder="Give your avatar a name">
+    <label for="voice">Voice</label>
+    <div class="row"><select id="voice" class="field"><option value="kristin">Kristin · US English</option><option value="joe">Joe · US English</option></select>
+     <button id="listen" class="secondary"><i data-icon="play"></i> Listen</button></div>
+    <label class="speed" for="speed">Speaking speed<input type="range" min="0.75" max="1.3" value="1" step="0.05" id="speed"><output id="speed-value">1×</output></label>
+    <div class="rule"></div>
+    <div class="title-row"><h2>Knowledge</h2><span class="muted" id="count">0 sources</span></div>
+    <p class="muted small">Combine documents, notes and saved website text.</p>
+    <div class="tabs" role="group" aria-label="Add a source">
+      <button data-source="files" aria-pressed="true"><i data-icon="file"></i>Files</button>
+      <button data-source="notes"><i data-icon="text"></i>Text</button>
+      <button data-source="website"><i data-icon="globe"></i>Website</button>
+    </div>
+    <div id="files">
+     <button id="drop"><i data-icon="upload"></i><strong>Add files or drop here</strong><span>PDF, DOCX, TXT, MD, CSV, HTML or site snapshot</span></button>
+     <input hidden type="file" multiple id="docs" accept=".txt,.pdf,.docx,.md,.csv,.html,.htm,.json">
+    </div>
+    <div id="notes" hidden>
+     <textarea id="paste" class="field" rows="4" placeholder="Paste text for your avatar…" aria-label="Source text" maxlength="1000000"></textarea>
+     <button id="add-text" class="secondary"><i data-icon="plus"></i>Add text</button>
+    </div>
+    <div id="website" hidden>
+     <input type="url" class="field" id="url" aria-label="Website URL" placeholder="https://example.com">
+     <div class="row"><select class="field" id="limit" aria-label="Pages to import"><option value="1">This page</option><option value="50">Up to 50 pages</option><option value="200">Up to 200 pages</option><option value="1000">Up to 1,000 pages</option></select>
+     <button class="secondary" id="import-site">Import site</button></div>
+     <p class="small muted">Optional online action. The local launcher contacts this public site only when you import. You can also add saved HTML or a snapshot under Files.</p>
+    </div>
+    <div id="documents"></div>
+    <div id="test-area">
+     <form id="test"><input class="field" id="trial-question" aria-label="Test question" placeholder="Test your sources…" maxlength="400" required>
+      <button class="round" id="trial-mic" type="button" title="Test by voice"><i data-icon="mic"></i></button>
+      <button class="secondary">Ask</button></form>
+     <div class="small" id="test-status" role="status"></div>
+     <div class="answer" id="trial-reply"></div>
+    </div>
+   </div>
+   <div class="editor-footer"><button class="secondary" id="export-draft"><i data-icon="download"></i>Export .avatar</button><button class="primary" id="save"><i data-icon="check"></i>Save &amp; chat</button></div>
+  </section>
+ </div>
+ <section id="library" hidden>
+  <div class="title-row"><h1>Your avatars</h1><button class="primary" id="add-avatar"><i data-icon="plus"></i> Create avatar</button></div>
+  <p>Saved in this browser. Export an avatar to back it up or share it.</p>
+  <div id="cards"></div>
+ </section>
+</main>
+<div id="setup" role="status"><div><span id="loading">Saving voice and knowledge models for offline use…</span><strong id="percent"></strong></div><progress max="100" value="0"></progress><button hidden id="retry">Try again</button></div>
+<div id="toast" role="status" hidden></div>
+<dialog id="dialog"><div class="title-row"><h2 id="dialog-title"></h2><button id="close-dialog" class="round" aria-label="Close"><i data-icon="x"></i></button></div><div id="info"></div></dialog>
+</body></html>
