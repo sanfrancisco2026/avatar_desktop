@@ -11,6 +11,11 @@ function fetchAsset(name,url,sha){
  run('curl.exe',['-fsSL','--retry','3',url,'-o',file])
  if(!valid())throw Error('Unexpected checksum for '+name)
 }
+// The Creator prepares these once. Only custom-voice players include them.
+const openvoice='https://huggingface.co/moonbox-dev/OpenVoiceV2-ONNX/resolve/1be2e319a10a88ff2d268eb1ec2977740df729f2/int8/'
+fetchAsset('openvoice-ref_encoder.onnx',openvoice+'ref_encoder.onnx','2e8b8b34c880b6f5759b31e7a8ee4ac0a5eeeca2362ec5d1270c10793703ad02')
+fetchAsset('openvoice-converter.onnx',openvoice+'converter.onnx','17c254cb33ca437f192d80e3bdc9cfdde39620aeb995a472345352e393955b64')
+fetchAsset('OpenVoice-LICENSE.txt','https://raw.githubusercontent.com/myshell-ai/OpenVoice/74a1d14/LICENSE','bb3541f421e6273d3a3e3dd5bdba2bd3b79a3c2eadca65cde9c62c2467903ac0')
 // Match the Studio's local recognizer. Only the Creator downloads assets.
 fetchAsset('whisper.zip','https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip','ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b')
 fetchAsset('ggml-base-q5_1.bin','https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base-q5_1.bin','422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898')

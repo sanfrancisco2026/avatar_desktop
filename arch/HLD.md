@@ -23,6 +23,7 @@ flowchart TB
     Sources --> Pack
     Face --> Pack
     Voice["Windows voice name"] --> Pack
+    Sample["Optional uploaded or recorded voice"] --> Tone["Local speaker profile"] --> Pack
   end
   Hosts["Package and model hosts"] -->|Initial downloads| Setup
   Web["Public websites"] -->|When an author imports a URL| Sources
@@ -71,8 +72,8 @@ The player does not save question recordings as WAV files. It captures one quest
 
 - **Snapshot at export time.** Answers remain available during a network outage. An updated site or document requires a new export. The snapshot can omit unvisited, blocked or dynamically rendered pages.
 - **Extractive answers.** Source excerpts and numbered passages keep wording close to the original. Ranking can still choose the wrong text. The player does not perform open-ended reasoning, browse for new facts or learn from conversations.
-- **Conditional inference.** Direct references, greetings and some summaries avoid neural scoring. Whisper runs only for voice input. The two ONNX sessions load on demand, which can make the first factual query slower.
-- **Local rendering and speech.** The portrait is prepared once. Windows synthesizes audio and JavaScript animates the prepared face. The voice can differ between computers, and a missing microphone does not prevent typed chat.
+- **Conditional inference.** Direct references, greetings and some summaries avoid neural scoring. Whisper runs only for voice input. The two answer model sessions load on demand, which can make the first factual query slower.
+- **Local rendering and speech.** The portrait is prepared once. Windows synthesizes audio. For a personal voice, OpenVoice V2 converts the tone on the CPU. JavaScript animates the prepared face. The EXE includes a reusable profile for personal voices and leaves out the recording. Restrict distribution to trusted recipients. The voice can differ between computers, and a missing microphone does not prevent typed chat.
 - **Standalone distribution.** Bundling the models and native libraries increases EXE size and extraction time. Recipients do not need to install Node.js, Python, Ollama or a separate model server.
 
 ## Implementation map

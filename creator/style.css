@@ -24,6 +24,16 @@ select{min-width:0;flex:1}hr{border:none;border-bottom:1px solid #e3e6df;margin:
 #mic[data-state=live]::after{content:"";width:13px;height:13px;background:white;border-radius:3px}
 #micStatus{overflow-wrap:anywhere;color:#126859}
 #micStatus:empty{display:none}
+#voiceOptions [hidden]{display:none}
+#voiceLabel{font-size:13px;margin-bottom:4px}
+#recordPrompt{font-style:italic}
+.sampleActions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px}
+.sampleActions button{font-size:14px;padding:7px 11px}
+#voiceLevel{flex:1;min-width:60px;height:18px}
+#recordVoice.live{background:#b4253c;color:#fff}
+#voiceStatus{overflow-wrap:anywhere;font-weight:600}
+#voiceStatus:not(.error){color:#12614c}
+#cancelVoice,#clearVoice{background:white}
 fieldset{border:0;margin:0 0 14px;padding:0;min-width:0}
 legend{font-size:17px;font-weight:650;padding:0;margin-bottom:8px}
 .choices{display:flex;gap:4px;padding:4px;background:#eef3ef;border-radius:12px}

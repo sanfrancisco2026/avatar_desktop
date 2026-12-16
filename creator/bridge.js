@@ -6,7 +6,8 @@ contextBridge.exposeInMainWorld('creator',{
  rank:(query,passages,check)=>ipcRenderer.invoke('rank',query,passages,check),
  website:(url,limit)=>ipcRenderer.invoke('website',url,limit),
  cancelWebsite:()=>ipcRenderer.send('cancel-website'),
- preview:voice=>ipcRenderer.invoke('preview',voice),
+ prepareVoice:pcm=>ipcRenderer.invoke('prepare-voice',pcm),
+ preview:(voice,profile)=>ipcRenderer.invoke('preview',voice,profile),
  generate:data=>ipcRenderer.invoke('generate',data),
  reveal:()=>ipcRenderer.invoke('reveal'),
  progress:fn=>ipcRenderer.on('progress',(_,msg)=>fn(msg))

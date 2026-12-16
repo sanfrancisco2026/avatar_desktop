@@ -1,3 +1,10 @@
+Optional custom reply voice
+OpenVoice V2, Copyright 2024 MyShell.ai
+https://github.com/myshell-ai/OpenVoice
+https://huggingface.co/moonbox-dev/OpenVoiceV2-ONNX
+Custom-voice players include the reference encoder, tone converter and
+MIT license in ranking/OpenVoice-LICENSE.txt.
+
 Offline voice input
 https://github.com/ggml-org/whisper.cpp/releases/tag/b5907
 https://huggingface.co/ggerganov/whisper.cpp

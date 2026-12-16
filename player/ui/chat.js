@@ -105,13 +105,15 @@ animate().catch(console.error)
 
 // Each synthesis request fits in the speech helper's buffer. Prefetch one
 // segment while playing the previous one, and cancel both on interruption.
-function speechParts(text){
+function speechParts(text,personal=false){
  const parts=[]
  let rest=text.trim()
+ // A long second segment can leave a gap while the CPU converts its tone.
+ const initial=personal?65:120,following=personal?100:440
  // Prefer a short opening sentence or clause, then larger chunks for
  // continuous delivery. Leave short answers and long single words intact.
- while(rest.length>(parts.length?440:150)){
-  const limit=parts.length?440:120
+ while(rest.length>(parts.length?following:initial+30)){
+  const limit=parts.length?following:initial
   const head=rest.slice(0,limit)
   let cut
   if(!parts.length){
@@ -120,7 +122,7 @@ function speechParts(text){
   }else{
    cut=Math.max(head.lastIndexOf('\n'),head.lastIndexOf('. ')+1,head.lastIndexOf('? ')+1,head.lastIndexOf('! ')+1)
   }
-  if(cut<(parts.length?150:28))cut=head.lastIndexOf(' ')
+  if(cut<(parts.length?Math.floor(following/3):28))cut=head.lastIndexOf(' ')
   if(cut<1){
    cut=rest.search(/\s/)
    if(cut<1||cut>440)cut=440
@@ -133,7 +135,7 @@ function speechParts(text){
 }
 async function speak(text,id){
  ctx??=new AudioContext()
- const parts=speechParts(text)
+ const parts=speechParts(text,avatar.personalVoice)
  async function prepare(part){
   const result=await avatar.speech(part)
   if(id!==turn)return

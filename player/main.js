@@ -1,11 +1,13 @@
 const {app,BrowserWindow,screen,ipcMain,Menu}=require('electron')
 const path=require('path'),{spawn}=require('child_process')
 const profile=require('./profile.json')
+const custom=profile.voiceProfile?require('./voice'):null
 app.setPath('userData',path.join(app.getPath('appData'),'DesktopAvatar-'+profile.id))
-let win,voice,pending,queued
+let win,voice,pending,queued,turn=0
 // Keep one local engine per avatar. An interrupted synthesis can finish silently
 // while the newest question is looked up. Never queue a backlog of old answers.
 function cancelSpeech(){
+ turn++
  queued?.resolve(null);queued=null
  if(pending){pending.resolve(null);pending.cancelled=true}
 }
@@ -63,7 +65,8 @@ app.whenReady().then(async()=>{
  win=new BrowserWindow({width,height,x:a.x+a.width-width-12,y:a.y+a.height-height-8,
   frame:false,transparent:true,backgroundColor:'#00000000',hasShadow:false,alwaysOnTop:true,
   resizable:false,maximizable:false,fullscreenable:false,show:false,
-  webPreferences:{preload:path.join(__dirname,'bridge.js'),contextIsolation:true,nodeIntegration:false,sandbox:true,devTools:false}})
+  webPreferences:{preload:path.join(__dirname,'bridge.js'),contextIsolation:true,nodeIntegration:false,sandbox:true,devTools:false,
+   additionalArguments:custom?['--avatar-custom-voice']:[]}})
  win.webContents.setWindowOpenHandler(()=>({action:'deny'}))
  win.webContents.on('will-navigate',e=>e.preventDefault())
  require('./recognition').installMic(win,path.join(__dirname,'ui/index.html'),
@@ -81,12 +84,19 @@ app.whenReady().then(async()=>{
  answer.warm()
  const {rank}=require('./rerank')
  ipcMain.handle('ask',(_,q)=>answer(String(q).slice(0,400),rank))
- ipcMain.handle('speech',(_,text)=>new Promise(resolve=>{
-  if(typeof text!=='string'||!text.trim()||text.length>600)return resolve(null)
+ ipcMain.handle('speech',async(_,text)=>{
+  if(typeof text!=='string'||!text.trim()||text.length>600)return null
   cancelSpeech()
-  queued={text,resolve}
-  pumpSpeech()
- }))
+  const id=turn
+  const segment=await new Promise(resolve=>{
+   queued={text,resolve}
+   pumpSpeech()
+  })
+  if(!segment||id!==turn)return null
+  if(!custom)return segment
+  const audio=await custom.convert(segment.audio,profile.voiceProfile,()=>id!==turn)
+  return audio&&id===turn?{audio,timing:segment.timing}:null
+ })
  await loaded
  win.show()
 })

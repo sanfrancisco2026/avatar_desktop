@@ -16,7 +16,7 @@ if (typeof window === "undefined" && typeof importScripts === "function") {
     self.postMessage(track);
   };
 }
-window.TAS = window.TAS || {};
+if (typeof window !== "undefined") window.TAS = window.TAS || {};
 (function (T) {
   "use strict";
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -431,4 +431,5 @@ window.TAS = window.TAS || {};
   }
 
   T.dsp = { fft, analyse, sample, demoSpeech, FPS, clamp, lerp, norm, smoothstep };
-})(window.TAS);
+  if (typeof module !== "undefined") module.exports.fft = fft;
+})(typeof window !== "undefined" ? window.TAS : {});

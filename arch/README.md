@@ -16,9 +16,10 @@
 | Rank saved passages | MS MARCO MiniLM L6 v2 cross-encoder | When a direct question has candidate passages to score |
 | Check answer evidence | BERT base uncased, fine-tuned on SQuAD 2.0 | For selected factual questions after reranking |
 | Speak | Windows desktop voice through System.Speech | When spoken replies are enabled |
+| Approximate a sample voice | OpenVoice V2 reference encoder and tone converter on CPU | Only for a personal voice, at setup and when speaking |
 | Move the face | Audio analysis, phonemes, visemes and a 2D rig | During playback, with a separate idle animation |
 
-The three bundled model files total **192,926,442 bytes** before compression. The EXE also includes Electron, native libraries, the player, the knowledge snapshot and the processed portrait. The selected Windows voice is referenced by name. The target PC supplies the voice.
+The three standard model files total **192,926,442 bytes** before compression. Custom voices add 33,501,505 bytes of model weights and a reusable 256-value speaker profile. The EXE also includes Electron, native libraries, the player, the knowledge snapshot and the processed portrait. The selected Windows voice is referenced by name. The target PC supplies the voice.
 
 **No generative chat model is required.** Answers come from source excerpts, numbered passages and a few built-in replies. For example, a recognized chapter request can bypass both answer models. If a page changes online, import it again and export a new avatar.
 

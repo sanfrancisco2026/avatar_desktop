@@ -1,6 +1,7 @@
 const {app,BrowserWindow,ipcMain,dialog,Menu,shell}=require('electron')
 const path=require('node:path'),{execFile,execFileSync}=require('node:child_process')
 const {build}=require('./build')
+const custom=require('../player/voice')
 const speech=path.resolve(__dirname,'../.cache/Speech.exe')
 app.whenReady().then(()=>{
  Menu.setApplicationMenu(null)
@@ -11,14 +12,20 @@ app.whenReady().then(()=>{
  const voices=execFileSync(speech,[],{encoding:'utf8',windowsHide:true}).trim().split(/\r?\n/).filter(Boolean)
  ipcMain.handle('voices',()=>voices)
  ipcMain.handle('rank',(_,query,passages,check)=>require('../player/rerank').rank(query,passages,check))
- ipcMain.handle('preview',(_,voice)=>new Promise((resolve,reject)=>{
+ ipcMain.handle('prepare-voice',async(e,pcm)=>{
+  if(e.sender!==win.webContents||e.senderFrame!==win.webContents.mainFrame)throw Error('Voice setup unavailable.')
+  return custom.prepareVoice(pcm)
+ })
+ ipcMain.handle('preview',(_,voice,personal)=>new Promise((resolve,reject)=>{
   if(!voices.includes(voice))return reject(Error('Unknown voice'))
+  const profile=custom.profile(personal)
   const text='Hello! I am your desktop avatar. What would you like to know?'
   const child=execFile(speech,[voice,'--timed'],{encoding:'buffer',windowsHide:true,timeout:15000,maxBuffer:4000000},(err,audio,metadata)=>{
    if(err)return reject(err)
    let timing=null
    if(metadata.length)try{timing=JSON.parse(metadata.toString('utf8'))}catch{}
-   resolve({audio,timing,text})
+   if(!profile)return resolve({audio,timing,text})
+   custom.convert(audio,profile).then(audio=>resolve({audio,timing,text}),reject)
   })
   child.stdin.on('error',()=>{})
   child.stdin.end(text)

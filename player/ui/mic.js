@@ -32,6 +32,65 @@ function questionWav(chunks,rate){
  return new Uint8Array(v.buffer)
 }
 
+// Prefer the computer's integrated array. Chromium may only reveal device
+// names after permission has been granted. Never open a mic on page load.
+async function openLocalMic(devices,current=()=>true){
+ const options={echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}
+ const open=id=>devices.getUserMedia({audio:id?{...options,deviceId:{exact:id}}:options,video:false})
+ async function builtIn(){
+  try{
+   const list=await devices.enumerateDevices()
+   return list.find(d=>d.kind==='audioinput'&&d.deviceId&&!['default','communications'].includes(d.deviceId)&&
+    /microphone array|mic array|built[ -]?in|internal mic|integrated mic|digital microphones/i.test(d.label))?.deviceId
+  }catch{return undefined}
+ }
+ const id=await builtIn()
+ if(!current())return null
+ if(id){
+  try{return await open(id)}
+  catch(e){if(e.name==='NotAllowedError'||!current())throw e}
+ }
+ const stream=await open()
+ if(id||!current())return stream
+ const selected=await builtIn()
+ const track=stream.getAudioTracks()[0]
+ if(!selected||!current()||track?.getSettings().deviceId===selected)return stream
+ try{
+  const local=await open(selected)
+  stream.getTracks().forEach(t=>t.stop())
+  return local
+ }catch{return stream}
+}
+function releaseInput(job){
+ clearTimeout(job.timer)
+ if(job.node){
+  if(job.node.port)job.node.port.close()
+  else job.node.onaudioprocess=null
+  job.node.disconnect()
+ }
+ job.stream?.getTracks().forEach(t=>t.stop())
+ job.ctx?.close().catch(()=>{})
+ job.stream=job.ctx=job.node=null
+}
+async function connectInput(job,receive,current){
+ const {stream,ctx}=job
+ if(ctx.audioWorklet&&micModule){
+  try{
+   await ctx.audioWorklet.addModule(micModule)
+   if(!current())return
+   job.node=new AudioWorkletNode(ctx,'question-input',{channelCount:1,channelCountMode:'explicit'})
+   job.node.port.onmessage=e=>receive(e.data)
+  }catch{if(!current())return}
+ }
+ if(!job.node){
+  // Older embedded browsers may not support worklets from a file URL.
+  job.node=ctx.createScriptProcessor(2048,1,1)
+  job.node.onaudioprocess=e=>receive(e.inputBuffer.getChannelData(0).slice())
+ }
+ ctx.createMediaStreamSource(stream).connect(job.node)
+ job.node.connect(ctx.destination) // Only the input buffer is read. Output remains silent.
+}
+
 function attachQuestionMic({button,input,status,before,submit,transcribe,cancelMic,available=()=>true}){
  const SR=window.SpeechRecognition||window.webkitSpeechRecognition
  const idleTitle=transcribe?'Ask by voice on this device':'Ask by voice using browser speech recognition'
@@ -48,21 +107,10 @@ function attachQuestionMic({button,input,status,before,submit,transcribe,cancelM
   button.setAttribute('aria-pressed',String(phase==='live'))
   show(message)
  }
- function release(job){
-  clearTimeout(job.timer)
-  if(job.node){
-   if(job.node.port)job.node.port.close()
-   else job.node.onaudioprocess=null
-   job.node.disconnect()
-  }
-  job.stream?.getTracks().forEach(t=>t.stop())
-  job.ctx?.close().catch(()=>{})
-  job.stream=job.ctx=job.node=null
- }
  function cancel(){
   if(!active)return
   const job=active;active=null
-  release(job)
+  releaseInput(job)
   if(job.processing){job.controller.abort();cancelMic?.()}
   try{job.rec?.abort()}catch{}
   state('idle','')
@@ -76,7 +124,7 @@ function attachQuestionMic({button,input,status,before,submit,transcribe,cancelM
   const question=String(words||'').trim()
   if(!question)return fail(job,'I didn’t hear a question. Please try again.')
   if(question.length>input.maxLength)return fail(job,'Please ask a shorter question.')
-  active=null;release(job);state('idle','')
+  active=null;releaseInput(job);state('idle','')
   if(!available())return
   show('Heard “'+question+'”',5000)
   submit(question)
@@ -86,7 +134,7 @@ function attachQuestionMic({button,input,status,before,submit,transcribe,cancelM
   if(job.rec){job.rec.stop();return}
   if(!job.node)return cancel()
   const rate=job.ctx.sampleRate
-  release(job)
+  releaseInput(job)
   if(job.spoken<.15)return fail(job,'No speech detected. Try again or type your question.')
   job.processing=true
   state('processing','Recognizing…  Esc to cancel')
@@ -122,13 +170,13 @@ function attachQuestionMic({button,input,status,before,submit,transcribe,cancelM
    // Start audio only from the explicit click. Drop a late permission result
    // if the user has already cancelled or typed a replacement question.
    const ctx=job.ctx=new AudioContext()
-   const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false})
-   if(active!==job){stream.getTracks().forEach(t=>t.stop());return}
+   const stream=await openLocalMic(navigator.mediaDevices,()=>active===job)
+   if(active!==job){stream?.getTracks().forEach(t=>t.stop());return}
    job.stream=stream
    stream.getTracks().forEach(t=>t.onended=()=>fail(job,'Microphone disconnected. Please try again.'))
    if(ctx.state==='suspended')await ctx.resume()
    if(active!==job)return
-   let total=0,quiet=0,floor=.003
+   let total=0,quiet=0,floor=.0015
    function receive(x){
     if(job!==active||job.processing)return
     const dt=x.length/ctx.sampleRate
@@ -136,26 +184,14 @@ function attachQuestionMic({button,input,status,before,submit,transcribe,cancelM
     for(const s of x)energy+=s*s
     const rms=Math.sqrt(energy/x.length)
     job.chunks.push(x);total+=dt
-    if(rms>Math.max(.008,floor*2.8)){job.spoken+=dt;quiet=0}
+    if(rms>Math.max(.004,floor*2.6)){job.spoken+=dt;quiet=0}
     else{quiet+=dt;floor=floor*.9+rms*.1}
     if(total>=30||(job.spoken>=.18?quiet>=1:total>=8))finish(job)
    }
-   if(ctx.audioWorklet&&micModule){
-    try{
-     await ctx.audioWorklet.addModule(micModule)
-     if(job!==active)return
-     job.node=new AudioWorkletNode(ctx,'question-input',{channelCount:1,channelCountMode:'explicit'})
-     job.node.port.onmessage=e=>receive(e.data)
-    }catch{if(job!==active)return}
-   }
-   if(!job.node){
-    // Older embedded browsers may not support worklets from a file URL.
-    job.node=ctx.createScriptProcessor(2048,1,1)
-    job.node.onaudioprocess=e=>receive(e.inputBuffer.getChannelData(0).slice())
-   }
-   ctx.createMediaStreamSource(stream).connect(job.node)
-   job.node.connect(ctx.destination) // Only the input buffer is read. Output remains silent.
+   await connectInput(job,receive,()=>job===active)
+   if(active!==job)return
    state('live','Listening…  Tap to finish or Esc to cancel')
+   button.title+=' \u00b7 '+(stream.getAudioTracks()[0]?.label||'local microphone')
   }catch(e){
    fail(job,e.name==='NotFoundError'?'No microphone found. You can type your question.':
     'Check microphone access in privacy settings, or type your question.')
@@ -173,4 +209,4 @@ function attachQuestionMic({button,input,status,before,submit,transcribe,cancelM
  window.addEventListener('pagehide',cancel)
  return {cancel}
 }
-if(typeof module!=='undefined')module.exports={questionWav,attachQuestionMic}
+if(typeof module!=='undefined')module.exports={questionWav,attachQuestionMic,openLocalMic}

@@ -1,4 +1,5 @@
 import {prepare} from './prepare.mjs'
+import {createVoicePicker} from './voice.mjs'
 import {extract,chunks,websiteEntries} from './content.mjs'
 const $=s=>document.querySelector(s),documents=[],api=window.creator
 let portrait,busy=false,preview,previewContext,playing,detachPortrait
@@ -14,6 +15,7 @@ const mic=window.attachQuestionMic({
  submit:question=>{$('#question').value=question;$('#ask').requestSubmit()}
 })
 $('#trial').addEventListener('toggle',()=>{if(!$('#trial').open)mic.cancel()})
+const picker=createVoicePicker({api,stopPreview,cancelQuestion:mic.cancel,update})
 const mode=()=>$('input[name=mode]:checked').value
 const selected=()=>documents.filter(doc=>mode()==='both'||doc.kind===mode())
 const pendingUrl=()=>mode()!=='content'&&$('#url').value.trim()
@@ -29,7 +31,9 @@ function status(msg,error=false){
  $('#status').className=error?'error':''
 }
 function update(){
- for(const el of document.querySelectorAll('button,textarea,select,input'))el.disabled=busy
+ const locked=busy||picker.busy()
+ for(const el of document.querySelectorAll('button,textarea,select,input'))el.disabled=locked
+ picker.render()
  const web=mode()!=='content',content=mode()!=='web'
  $('#webPanel').hidden=!web
  $('#contentPanel').hidden=!content
@@ -45,15 +49,15 @@ function update(){
  const alternative=mode()==='both'&&missing.length===1?', or select '+(sites||pendingUrl()?'Web link':'Upload content'):''
  $('#included').textContent=(included.length?'Selected · '+included.join(' + ')+'. ':'')+
   (missing.length?'Add '+missing.join(' and ')+alternative+'.':pendingUrl()?'The link will be imported before testing or saving.':'Ready to answer questions.')
- $('#generate').disabled=busy||!portrait||!$('#voice').value||missing.length>0
- $('#tryAnswer').disabled=busy||missing.length>0
+ $('#generate').disabled=locked||!picker.ready()||!portrait||!$('#voice').value||missing.length>0
+ $('#tryAnswer').disabled=locked||missing.length>0
  $('#mic').disabled=$('#tryAnswer').disabled
  if($('#mic').disabled)mic.cancel()
- $('#importSite').disabled=busy||!pendingUrl()
- $('#listen').disabled=busy||!$('#voice').value
+ $('#importSite').disabled=locked||!pendingUrl()
+ $('#listen').disabled=locked||!picker.ready()||!$('#voice').value
 }
 async function run(msg,action){
- if(busy)return
+ if(busy||picker.busy())return
  busy=true;update();status(msg);$('#reveal').hidden=true
  try{await action()}catch(e){status(e.message,true)}
  finally{busy=false;update()}
@@ -164,7 +168,7 @@ $('#listen').onclick=()=>run('Preparing preview…',async()=>{
  stopPreview()
  const ctx=previewContext??=new AudioContext()
  if(ctx.state==='suspended')await ctx.resume()
- const {audio,timing,text}=await api.preview($('#voice').value)
+ const {audio,timing,text}=await api.preview($('#voice').value,picker.profile())
  const buf=await ctx.decodeAudioData(new Uint8Array(audio).buffer)
  const source=ctx.createBufferSource()
  source.buffer=buf;source.connect(ctx.destination)
@@ -185,7 +189,7 @@ $('#listen').onclick=()=>run('Preparing preview…',async()=>{
 $('#generate').onclick=()=>run('Choose where to save the app…',async()=>{
  stopPreview()
  const book=await selectedBook()
- const file=await api.generate({portrait,voice:$('#voice').value,book})
+ const file=await api.generate({portrait,voice:$('#voice').value,voiceProfile:picker.profile(),book})
  status(file?'Saved '+file:'Save canceled.')
  $('#reveal').hidden=!file
 })

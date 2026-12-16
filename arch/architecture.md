@@ -16,7 +16,8 @@ resources/
     recognition.js                     Microphone permission and Whisper invocation
     answer.js                          Retrieval, evidence selection and citations
     rerank.js                          Model loading, tokenization and scoring
-    profile.json                       Generated ID and requested Windows voice name
+    profile.json                       ID, Windows voice name and optional speaker profile
+    voice.js                           Optional voice conversion
     book.json                          Ordered knowledge snapshot
     ui/
       portrait.png                     Prepared face with transparency
@@ -31,10 +32,11 @@ resources/
   stt/                                 whisper-cli.exe and required DLLs
   ranking/
     reranker.onnx, qa.onnx             Local answer models
+    openvoice-*.onnx                   Optional reference encoder and tone converter
     reranker-vocab.txt                 Shared WordPiece vocabulary
     node_modules/                      Native Windows x64 ONNX Runtime and bindings
     MODEL-NOTICES.txt                  Model attribution and license references
-  VOICE-NOTICES.txt                    Speech recognition notices
+  VOICE-NOTICES.txt                    Speech recognition and optional voice model notices
 ```
 
 Native executables, libraries and models reside outside the ASAR archive so the operating system and model runtimes can open them directly. The Creator, Python crawler, document parsers and MediaPipe preparation models stay on the build machine. The package contains a processed portrait and extracted text. It can run after the original files have been moved.
@@ -154,9 +156,13 @@ The renderer releases the mic before recognition, averages samples into a 16 kHz
 
 [The scorer](../player/rerank.js) runs ONNX Runtime 1.22.0 with the CPU provider. It reuses sessions, encodes up to 96 question tokens and 192 passage tokens per pair, sorts by size and runs batches of up to eight pairs. The current direct-answer path sends up to 40 candidates. For matching question forms such as *who*, *where* and *when*, it checks up to seven finalists. The QA scorer considers spans up to 40 tokens long. It contributes a confidence score, while the displayed answer uses source text. These internal limits are distinct from the chat field’s character limit.
 
-See [model provenance](../MODEL-NOTICES.txt), [voice notices](../VOICE-NOTICES.txt) and [the pinned asset hashes](../setup.js). The CPU runtime, speech helper and face renderer are software components separate from the three model files.
+See [model provenance](../MODEL-NOTICES.txt), [voice notices](../VOICE-NOTICES.txt) and [the pinned asset hashes](../setup.js). The CPU runtime, speech helper and face renderer are software components separate from the three standard model files.
 
 ### 4. Speech and motion
+
+The [voice picker](../creator/voice.mjs) accepts microphone PCM or decoded audio and resamples it to 22,050 Hz mono. The [local converter](../player/voice.js) validates a 4 to 20 second sample and derives a 256-value embedding. Custom exports store this sensitive, reusable profile in the readable archive. They exclude the sample. Questions go to Whisper only and never train or update the profile. Both capture modes prefer a built-in array and fall back to the Windows default when necessary.
+
+Custom profiles add the OpenVoice V2 reference encoder (836,521 bytes) and converter (32,664,984 bytes). The player derives a source embedding from Windows speech for each segment, converts to the target tone on CPU and retains the sample count at 22,050 Hz. This preserves phoneme timing. Shorter text segments limit the wait for converted speech. The built-in voice path skips both models.
 
 [Speech.cs](../Speech.cs) selects the installed voice, warms it silently and stays available for successive segments. Each request is a Base64 line containing UTF-8 text. The response has two little-endian 32-bit lengths followed by WAV data and optional timing JSON. Supported US English voices can provide phoneme timing. The player checks timing against decoded audio duration and falls back to estimated alignment if necessary.
 

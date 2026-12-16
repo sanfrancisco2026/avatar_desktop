@@ -4,11 +4,11 @@ For the offline browser version, see [Avatar Studio for web](web/README.md). It 
 
 Read the [architecture overview and model inventory](arch/README.md), [high-level design](arch/HLD.md), [runtime architecture](arch/architecture.md) and [offline verification procedure](arch/offline-checks.md).
 
-Build a portable Windows x64 Electron chatbot from a portrait, an installed voice and a website, uploaded content or both. The creator runs locally. Each exported EXE opens directly into a transparent, draggable avatar with a chat box. The editor, file pickers and build tools stay on the creator's PC.
+Build a portable Windows x64 Electron chatbot from a portrait, a built-in or personal voice and a website, uploaded content or both. The creator runs locally. Each exported EXE opens directly into a transparent, draggable avatar with a chat box. The editor, file pickers and build tools stay on the creator's PC.
 
 ## Start the creator
 
-After selecting a portrait, click **Listen** to preview the selected Windows voice with the same facial expressions and lip movements as the exported avatar. The eyebrows, gaze and head respond to stresses and pauses. The lower curls move with the head while the collar stays anchored.
+After selecting a portrait, click **Listen** to preview the selected voice with the same facial expressions and lip movements as the exported avatar. The eyebrows, gaze and head respond to stresses and pauses. The lower curls move with the head while the collar stays anchored.
 
 To check pronunciation in a newly exported avatar, type **Pronounce B, P, M, Y**. The player uses US English phoneme timings when the Windows voice supplies compatible events. Otherwise it estimates timing from the reply and its audio, including the long “i” and “b” closure in “library.” Rebuild older EXEs to include the new animation and speech helper.
 
@@ -26,7 +26,7 @@ npm.cmd start
 ## Create and save an avatar
 
 1. Choose a JPG, PNG or WebP with one clear, front-facing face. Review the background removal in the preview. A transparent PNG works too.
-2. Choose a Windows desktop speech voice and click **Listen**. The EXE remembers the voice name. If that voice is unavailable on another PC, Windows uses its default voice.
+2. Choose **Built-in**, **Upload audio** or **Record** under **Avatar voice**. Click **Listen** to hear a sample reply.
 3. Under **Knowledge sources**, choose **Web link** for public pages, **Upload content** for files or pasted text, or **Both** to include at least one of each. Switching modes preserves your inputs during the session. Only sources in the selected mode are used for answers and saved in the EXE.
 4. Enter a public URL, upload text-based PDF, DOCX, TXT, Markdown or CSV files, or paste notes as appropriate. Scanned PDFs require OCR before import. Use UTF-8 for plain text.
 5. Open **Test a question before exporting** to check the answer and its sources. You can test without choosing a portrait or voice. Testing and exporting automatically import any pending link in the selected mode. A failed import stops that operation so you can fix or clear the link.
@@ -35,9 +35,19 @@ npm.cmd start
 
 Drag the avatar to move it. Type a question and press Enter, or click the microphone beside the question box. The speaker toggles spoken replies. A red slash over the speaker means answers appear as text only. Voice input still works when replies are muted. Use the minus button to minimize and the side × to exit.
 
+### Choose the reply voice
+
+- **Built-in** uses a Windows desktop voice directly. This is the fastest option.
+- **Upload audio** takes a WAV, MP3, OGG, WebM or FLAC file up to 25 MB. Use at least 4 seconds. The Creator uses at most the first 20 seconds.
+- **Record** opens the microphone when you click **Start recording**. Speak for 4 to 20 seconds, then click **Stop recording**. It stops automatically at 20 seconds. Use **Cancel** or Esc to discard the take.
+
+Use only your own voice or one you have permission to use. Aim for 10 to 20 seconds with one speaker and little background noise. Both custom modes create a local voice profile. **Listen** previews a new sentence. Change the base Windows voice to adjust pronunciation and rhythm. The result approximates the sample's tone. The target PC uses its default voice if the chosen Windows voice is missing. Removing the voice, switching modes or closing the Creator clears the current selection.
+
+The first setup downloads about 33.5 MB of additional [OpenVoice V2 models](https://huggingface.co/moonbox-dev/OpenVoiceV2-ONNX). Only custom-voice EXEs include these models. Conversion uses the CPU and can delay spoken replies. The EXE contains a reusable voice profile that someone can extract and use to synthesize other speech. **Share it only with trusted recipients.** The Creator does not save microphone recordings to disk or embed the source audio in the EXE. Uploaded files remain where you selected them.
+
 ### Ask by voice
 
-Click the microphone in **Test a question before exporting** or in the exported avatar. Wait for **Listening** and ask one question. Pause for a second or click the red stop button to send it. The recognized question appears briefly above the input. Press **Esc** to cancel recording or recognition. Typing a new question also cancels it. When the mic is idle, Esc dismisses the player’s answer.
+Question input works independently of the reply voice. The Creator and player prefer the built-in microphone array when Windows identifies it, otherwise they use the default recording device. Click the microphone in **Test a question before exporting** or in the exported avatar. Wait for **Listening** and ask one question. Pause for a second or click the red stop button to send it. The recognized question appears briefly above the input. Press **Esc** to cancel recording or recognition. Typing a new question also cancels it. When the mic is idle, Esc dismisses the player’s answer.
 
 Recording begins only on a click, times out after eight seconds of silence and is limited to 30 seconds. The Windows player and preview use the computer’s language setting and process audio locally with whisper.cpp and Whisper base. They pass the recording through memory and discard it after use. A transcription can be wrong, especially for names or numbers. Type the question to correct it. If access fails, check **Windows Settings → Privacy & security → Microphone** and desktop app access.
 
@@ -65,7 +75,7 @@ The portable player receives text, page titles and URLs. It does not need the cr
 
 The build uses local face detection, segmentation and document extraction. The exported app contains the processed portrait, extracted text and source filenames in recoverable form. Anyone with the EXE can extract them. Share only content you have permission to distribute. No photo, book or prebuilt chatbot is included in this repository.
 
-For complete numbered passages, try “Read Psalm 91”, “John 3:16”, “Psalm 91 verses 5–8” or “Read chapter 4”. The player follows recognizable headings across pages and speaks long answers in successive segments. Verse ranges require sequential numbered verses in the source. Rebuild existing EXEs to pick up player updates. Questions are independent. The player uses local retrieval to answer questions. Voice synthesis uses Windows desktop voices through System.Speech. The player animates speech with the upstream rig, audio analysis and viseme code.
+For complete numbered passages, try “Read Psalm 91”, “John 3:16”, “Psalm 91 verses 5–8” or “Read chapter 4”. The player follows recognizable headings across pages and speaks long answers in successive segments. Verse ranges require sequential numbered verses in the source. Rebuild existing EXEs to pick up player updates. Questions are independent. The player uses local retrieval to answer questions. Voice synthesis uses Windows desktop voices through System.Speech with optional offline tone conversion. The player animates speech with the upstream rig, audio analysis and viseme code.
 
 ## Development
 
@@ -74,11 +84,12 @@ For complete numbered passages, try “Read Psalm 91”, “John 3:16”, “Psa
 - `player/` contains the transparent chat runtime. Generate it through the creator before running it.
 - `setup.js` provisions build dependencies under `.cache/` and compiles `Speech.cs` using the Windows .NET Framework compiler.
 
-Run `npm.cmd test` for retrieval, chunking and speech tests. After setup, run the following Electron tests for document extraction and for all three source modes, including preview and export selection.
+Run `npm.cmd test` for retrieval, chunking and speech tests. After setup, run the following Electron tests for document extraction and for all three source modes, including preview and export selection. The voice test uses a synthetic Windows voice and a simulated input device with networking disabled.
 
 ```powershell
 node node_modules/electron/cli.js tests/formats.js
 node node_modules/electron/cli.js tests/creator-sources.cjs
+node node_modules/electron/cli.js tests/creator-voice.cjs
 ```
 
 ## Credits

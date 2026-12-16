@@ -9,9 +9,31 @@
 <button id="choose">Choose portrait</button><input hidden type="file" id="photo" accept="image/jpeg,image/png,image/webp">
 <p>PNG, JPG or WebP · Up to 20 MB</p></section>
 <article>
-<label for="voice">Voice</label>
+<fieldset id="voiceOptions">
+<legend>Avatar voice</legend>
+<div class="choices">
+<label><input type="radio" name="voiceMode" value="builtin" checked><span>Built-in</span></label>
+<label><input type="radio" name="voiceMode" value="upload"><span>Upload audio</span></label>
+<label><input type="radio" name="voiceMode" value="record"><span>Record</span></label>
+</div>
+<div id="personal" hidden>
+<p>Use your own voice or one you have permission to use. Aim for 10–20 seconds of clear speech without music.</p>
+<p id="recordPrompt">Try reading “Hello, welcome to my desktop. I can help you explore our library and find answers to your questions. What would you like to learn today?”</p>
+<div class="sampleActions">
+<input hidden type="file" id="voiceFile" accept=".wav,.mp3,.ogg,.webm,.flac">
+<button id="uploadVoice">Choose audio…</button>
+<button id="recordVoice">Start recording</button>
+<meter hidden id="voiceLevel" aria-label="Microphone level" min="0" max="1"></meter>
+<button id="cancelVoice" hidden>Cancel</button>
+<button id="clearVoice" hidden>Remove</button>
+</div>
+<p id="voiceStatus" role="status"></p>
+<p>The EXE includes a reusable voice profile. Share it only with people you trust.</p>
+</div>
+</fieldset>
+<label id="voiceLabel" for="voice">Windows voice</label>
 <div class="row"><select id="voice"></select><button id="listen">▷ &nbsp; Listen</button></div>
-<p>Uses voices installed on Windows. Each exported avatar also accepts spoken questions offline.</p>
+<p id="voiceHint">Choose a voice installed on Windows. Spoken questions work offline.</p>
 <hr>
 <fieldset id="sources">
 <legend>Knowledge sources</legend>
@@ -42,7 +64,7 @@
 <button id="tryAnswer">Ask</button>
 </form>
 <p id="micStatus" role="status"></p>
-<p id="trialHelp">Ask for a specific fact or an overview. Check the source shown with each answer.</p>
+<p id="trialHelp">Type a question or click the microphone and speak. Pause to submit, or press Esc to cancel.</p>
 <div id="sampleAnswer" role="status"></div>
 <p id="sampleSources"></p>
 </details>
