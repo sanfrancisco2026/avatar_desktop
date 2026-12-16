@@ -5,7 +5,7 @@
 <h1>Create your desktop avatar</h1>
 <p>Choose what your avatar knows. It will answer from the sources you include, even offline.</p>
 <div class="grid">
-<section><div id="stage"><img hidden alt="Portrait cutout"><div id="empty"><svg viewBox="0 0 100 100"><circle cx="50" cy="34" r="19"/><path d="M14 87Q17 57 50 57T86 87"/></svg><strong>Portrait preview</strong><p>Use a front-facing photo of one person.</p></div></div>
+<section><div id="stage"><img hidden alt="Portrait cutout"><canvas hidden aria-label="Animated portrait preview"></canvas><div id="empty"><svg viewBox="0 0 100 100"><circle cx="50" cy="34" r="19"/><path d="M14 87Q17 57 50 57T86 87"/></svg><strong>Portrait preview</strong><p>Use a front-facing photo of one person.</p></div></div>
 <button id="choose">Choose portrait</button><input hidden type="file" id="photo" accept="image/jpeg,image/png,image/webp">
 <p>PNG, JPG or WebP · Up to 20 MB</p></section>
 <article>
@@ -48,4 +48,7 @@
 </details>
 <footer><div><strong>Portable Windows app</strong><p>The EXE includes the portrait and text. Only share it with trusted recipients.</p></div><button id="generate" disabled>Generate &amp; save EXE ↓</button></footer>
 <div role="status" id="status"></div><button id="reveal" hidden>Show in folder</button>
-</main><script src="../player/answer.js"></script><script src="../player/ui/dsp.js"></script><script src="../player/ui/rig.js"></script><script src="../player/ui/mic.js"></script><script src="lips.js"></script><script src="matte.js"></script><script type="module" src="app.mjs"></script></body></html>
+</main><script src="../player/answer.js"></script><script src="../player/ui/dsp.js"></script>
+<script src="../player/ui/viseme.js"></script><script src="../player/ui/rig.js"></script>
+<script src="../player/ui/raster.js"></script><script src="../player/ui/render.js"></script><script src="../player/ui/motion.js"></script>
+<script src="../player/ui/mic.js"></script><script src="lips.js"></script><script src="matte.js"></script><script type="module" src="app.mjs"></script></body></html>

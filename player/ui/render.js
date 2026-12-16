@@ -1,89 +1,65 @@
-/* ============================================================
-   render.js — GPU mesh warp + 2D mouth-interior compositing
-   The photo is warped on an offscreen WebGL canvas, then composited
-   onto the visible 2D canvas together with the mouth cavity, teeth
-   and tongue that a pure warp can never produce.
-   ============================================================ */
+// CPU portrait mesh, facial controls and alpha-preserving mouth compositing.
 window.TAS = window.TAS || {};
 (function (T) {
   "use strict";
   const { clamp, smoothstep } = T.dsp;
-  /* Mesh density: displacement is computed per vertex and interpolated across
-     each triangle, so the head/background boundary can only be as smooth as the
-     grid. At 84x84 a cell spans ~7 px and the moving edge shows as a polyline.
-     140x140 puts ~4 vertices across the mask feather, which resolves it.
-     Supersampling then removes what aliasing remains along that edge. */
-  /* 200 cells ≈ 3.0 px per cell on a 608 px portrait: the mask weight is
-     evaluated PER VERTEX, so the silhouette can only be as smooth as the
-     cell size — 140 and then 160 still left visible staircase steps on the
-     moving head/neck edge against a contrasting background (user, twice).
-     SS raised 2 → 3 with it: the warp renders at 3× and averages down, so
-     what sub-cell shear remains is antialiased away in the downsample. */
-  const COLS = 200, ROWS = 200;
-  const SS = 3;
-
-  /**
-   * Rigid transform inside a soft ellipse mask (head or torso region), with
-   * optional anisotropic scaling in the face frame so yaw/pitch can be
-   * suggested by foreshortening rather than by sliding the whole head.
-   */
-  function region(x, y, r, out) {
-    let m;
-    if (r.mask) {
-      /* Pixel-accurate head+hair coverage: every hair pixel travels with the
-         skull regardless of silhouette, which an ellipse can never do. The
-         threshold is applied here rather than baked into the mask so the
-         size slider can dilate or erode it without re-segmenting. */
-      const mk = r.mask;
-      const u = (x / mk.iw) * mk.w, v = (y / mk.ih) * mk.h;
-      const x0 = Math.floor(u), y0 = Math.floor(v);
-      if (x0 < -1 || y0 < -1 || x0 > mk.w || y0 > mk.h) { out[0] = x; out[1] = y; return; }
-      const cx0 = x0 < 0 ? 0 : x0 >= mk.w ? mk.w - 1 : x0;
-      const cy0 = y0 < 0 ? 0 : y0 >= mk.h ? mk.h - 1 : y0;
-      const cx1 = cx0 + 1 >= mk.w ? mk.w - 1 : cx0 + 1;
-      const cy1 = cy0 + 1 >= mk.h ? mk.h - 1 : cy0 + 1;
-      const fx = u - x0 < 0 ? 0 : u - x0 > 1 ? 1 : u - x0;
-      const fy = v - y0 < 0 ? 0 : v - y0 > 1 ? 1 : v - y0;
-      const d = mk.data;
-      const top = d[cy0 * mk.w + cx0] * (1 - fx) + d[cy0 * mk.w + cx1] * fx;
-      const bot = d[cy1 * mk.w + cx0] * (1 - fx) + d[cy1 * mk.w + cx1] * fx;
-      const b = top * (1 - fy) + bot * fy;
-      // a wide band keeps the weight ramp gradual across several mesh cells,
-      // which is what stops the moving boundary reading as a hard jagged line
-      // (widened 0.30 → 0.36 with the finer grid: ~6 vertices now span the
-      // ramp, so the moving silhouette blends instead of stepping)
-      const thr = r.maskThr === undefined ? 0.55 : r.maskThr;
-      // ±0.36 → ±0.44 (user screenshot still showed steps at the jawline):
-      // a longer ramp crosses more mesh cells, so the displacement falls off
-      // over ~8 vertices instead of kinking
-      m = smoothstep(thr - 0.44, thr + 0.44, b);
-    } else {
-      const ex = (x - r.cx) / r.rx, ey = (y - r.cy) / r.ry;
-      // core: rigid out to here (a head is a solid object); edge: blend ends here
-      const core = r.core === undefined ? 0.85 : r.core;
-      const edge = r.edge === undefined ? 1.55 : r.edge;
-      m = 1 - smoothstep(core, edge, ex * ex + ey * ey);
-    }
-    if (m <= 0.001) { out[0] = x; out[1] = y; return; }
-    let px = x - r.cx, py = y - r.cy;
-    if (r.sx !== undefined && (r.sx !== 1 || r.sy !== 1)) {
-      // project onto the face axes, squash, project back — all weighted by mask
-      const u = px * r.axx + py * r.axy;          // across the face
-      const v = px * r.dxx + py * r.dxy;          // down the face
-      const su = u * (1 + (r.sx - 1) * m);
-      const sv = v * (1 + (r.sy - 1) * m);
-      px = su * r.axx + sv * r.dxx;
-      py = su * r.axy + sv * r.dxy;
-    }
-    const a = r.ang * m, c = Math.cos(a), s = Math.sin(a);
-    const sc = 1 + (r.scale - 1) * m;
-    out[0] = r.cx + (px * c - py * s) * sc + r.tx * m;
-    out[1] = r.cy + (px * s + py * c) * sc + r.ty * m;
+  // Breathing is a small translation over the chest. Keep its falloff
+  // independent of the head, including when the portrait is tilted.
+  function breathe(out, torso, weight) {
+    const x = (out[0] - torso.cx) / torso.rx, y = (out[1] - torso.cy) / torso.ry;
+    const m = weight * (1 - smoothstep(torso.core, torso.edge, x * x + y * y));
+    out[0] += torso.tx * m;
+    out[1] += torso.ty * m;
   }
 
   /** Displacement shared by the mesh and by any single point we need warped. */
   function displace(x, y, cps, jaw, head, out, torso) {
-    for (let j = 0; j < cps.length; j++) {
+    // Measure the original vertex once. A moving lip must never change which
+    // part of the portrait a vertex belongs to, even on a tilted face.
+    const x0 = x, y0 = y;
+    let faceWeight = 1, headWeight = 1, torsoWeight = 1;
+    if (jaw) {
+      const depth = ((x - jaw.chinX) * jaw.ux + (y - jaw.chinY) * jaw.uy) / jaw.len;
+      const across = (x - jaw.hx) * jaw.sx + (y - jaw.hy) * jaw.sy;
+      const side = Math.abs(across - jaw.chinOffset * clamp(1 + depth, 0, 1)) / jaw.half;
+      // The neck tapers into the collar. The hair on either side of it
+      // still belongs to the skull, even at the same height as the neck.
+      const collar = 0.18 - 0.33 * smoothstep(0.20, 0.54, side);
+      const jawline = 0.025 - 0.33 * smoothstep(0.105, 0.50, side);
+      const neck = 1 - smoothstep(jawline, collar, depth);
+      headWeight = neck;
+      if (side > 0.48 && depth > jawline && depth < 0) {
+        // Keep the ends of the hair rigid through the jawline. The space
+        // between hair and shoulders grows away from the sides of the neck.
+        const outside = smoothstep(0.75, 0.90, side);
+        const tip = -0.155 + 0.02 * outside;
+        // Give the mesh room to tilt without folding against the fixed neck.
+        const anchor = -0.105 + 0.04 * outside + 0.065 * smoothstep(0.95, 1.4, side);
+        const hair = smoothstep(0.48, 0.65, side) * clamp((anchor - depth) / (anchor - tip), 0, 1);
+        headWeight = Math.max(neck, hair);
+        // If the hair rests on a raised collar, ease into the fabric
+        // sooner near the neck. The outer curls can still move freely.
+        if (jaw.shoulders && (across < 0 ? jaw.shoulders.left : jaw.shoulders.right)) {
+          const seam = -0.22 + 0.20 * smoothstep(0.82, 1.18, side);
+          const fixed = smoothstep(0.50, 0.65, side) * smoothstep(seam - 0.08, seam, depth);
+          headWeight *= 1 - fixed;
+        }
+      }
+      if (headWeight === 0 && depth <= 1.05) {
+        out[0] = x; out[1] = y;
+        return;
+      }
+      torsoWeight = smoothstep(1.05, 1.55, depth);
+      // Taper inward along the jawline, leaving a small soft zone directly
+      // under the chin. Include cheek and lip controls in the same mask.
+      const browRoom = 0.28 * (1 - smoothstep(-1, -0.68, depth));
+      const cheek = 1 - smoothstep(0.62, 0.85, side - browRoom);
+      const chin = 1 - smoothstep(-0.06, 0.125, depth + 0.76 * side * side);
+      // Only the head transform can carry the hair. Extending its travel
+      // must never extend the influence of the jaw or cheek controls.
+      faceWeight = Math.min(cheek * chin, neck, headWeight);
+    }
+    for (let j = 0; faceWeight > 0 && j < cps.length; j++) {
       const cp = cps[j];
       const ddx = x - cp.x, ddy = y - cp.y, d2 = ddx * ddx + ddy * ddy, rr = cp.r * cp.r;
       if (d2 > rr * 9) continue;
@@ -102,24 +78,12 @@ window.TAS = window.TAS || {};
       }
       x += cp.dx * w; y += cp.dy * w;
     }
-    if (jaw && jaw.amount > 0.0001) {
+    if (faceWeight > 0 && jaw && jaw.amount > 0.0001) {
       const px = x - jaw.hx, py = y - jaw.hy;
       const t = (px * jaw.ux + py * jaw.uy) / jaw.len;
       if (t > 0) {
         const lat = (px * jaw.sx + py * jaw.sy) / jaw.half;
-        const ex = (x - jaw.cx) / jaw.rx, ey = (y - jaw.cy) / jaw.ry;
-        const mask = 1 - smoothstep(0.9, 1.6, ex * ex + ey * ey);
-        /* The field must END below the throat. t is distance below the hinge
-           in face-heights: the chin sits near t≈0.85, the larynx ~1.0–1.2,
-           and the trapezius/shoulder line beyond ~1.4. Without the upper
-           fade the ellipse mask let the jaw drop tug the trapezius on every
-           syllable (user report) — the throat may move with speech, the
-           shoulders may not. */
-        /* Lower fade 1.02–1.38 → 0.95–1.18 face-heights (user: trapezius must
-           not move with speech): the field now dies just past the larynx,
-           well clear of the shoulder line. */
-        let w = smoothstep(0.04, 0.42, t) * (1 - smoothstep(0.95, 1.18, t))
-              * (1 - smoothstep(0.82, 1.30, Math.abs(lat))) * mask;
+        let w = smoothstep(0.04, 0.42, t);
         // nothing above the mouth line belongs to the jaw
         if (jaw.gw) {
           const dp = (x - jaw.gx) * jaw.ux + (y - jaw.gy) * jaw.uy;
@@ -133,100 +97,38 @@ window.TAS = window.TAS || {};
         }
       }
     }
-    const tmp = [x, y];
-    if (torso) { region(tmp[0], tmp[1], torso, tmp); }   // body first, head rides on top
-    if (head) { region(tmp[0], tmp[1], head, tmp); }
-    out[0] = tmp[0]; out[1] = tmp[1];
+    out[0] = x0 + (x - x0) * faceWeight;
+    out[1] = y0 + (y - y0) * faceWeight;
+    if (torso && torsoWeight > 0) breathe(out, torso, torsoWeight);
+    if (head && headWeight > 0) {
+      // Articulate first, then move the complete pose as a rigid unit.
+      // Only the neck interpolates between this pose and the still photo.
+      const px = out[0] - head.cx, py = out[1] - head.cy;
+      const c = Math.cos(head.ang), s = Math.sin(head.ang);
+      out[0] += ((c - 1) * px - s * py + head.tx) * headWeight;
+      out[1] += (s * px + (c - 1) * py + head.ty) * headWeight;
+    }
   }
 
   const R = {
-    gl: null, glCanvas: null, out: null, ctx: null, prog: null, tex: null,
-    base: null, pos: null, uv: null, bufPos: null, bufUV: null, bufIdx: null, count: 0,
-    w: 0, h: 0, ready: false, blurOK: false,
-
     init(visible) {
       this.out = visible;
-      this.ctx = visible.getContext("2d");
-      this.glCanvas = document.createElement("canvas");
-      const gl = this.glCanvas.getContext("webgl", { alpha: true, premultipliedAlpha: true, antialias: true, preserveDrawingBuffer: true });
-      if (!gl) throw new Error("WebGL is not available in this browser.");
-      this.gl = gl;
-      const mk = (type, src) => {
-        const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
-        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
-        return s;
-      };
-      const p = gl.createProgram();
-      gl.attachShader(p, mk(gl.VERTEX_SHADER,
-        "attribute vec2 aPos; attribute vec2 aUV; varying vec2 vUV;" +
-        "void main(){ vUV=aUV; gl_Position=vec4(aPos,0.0,1.0); }"));
-      gl.attachShader(p, mk(gl.FRAGMENT_SHADER,
-        "precision mediump float; varying vec2 vUV; uniform sampler2D uTex;" +
-        "void main(){ gl_FragColor = texture2D(uTex, vUV); }"));
-      gl.linkProgram(p);
-      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
-      this.prog = p; gl.useProgram(p);
-      this.bufPos = gl.createBuffer(); this.bufUV = gl.createBuffer(); this.bufIdx = gl.createBuffer();
-      this.buildGrid();
-      this.tex = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, this.tex);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      try { this.ctx.filter = "blur(1px)"; this.blurOK = this.ctx.filter !== "none"; } catch (e) { this.blurOK = false; }
-      this.ctx.filter = "none";
-    },
-
-    buildGrid() {
-      const gl = this.gl, n = (COLS + 1) * (ROWS + 1);
-      this.base = new Float32Array(n * 2);
-      this.pos = new Float32Array(n * 2);
-      this.uv = new Float32Array(n * 2);
-      let k = 0;
-      for (let r = 0; r <= ROWS; r++) {
-        for (let c = 0; c <= COLS; c++) {
-          const u = c / COLS, v = r / ROWS;
-          this.base[k] = u; this.base[k + 1] = v;
-          this.uv[k] = u; this.uv[k + 1] = v;
-          k += 2;
-        }
-      }
-      const tri = new Uint16Array(COLS * ROWS * 6);
-      let t = 0;
-      for (let r = 0; r < ROWS; r++) {
-        for (let c = 0; c < COLS; c++) {
-          const a = r * (COLS + 1) + c, b = a + 1, d = a + COLS + 1, e = d + 1;
-          tri[t++] = a; tri[t++] = b; tri[t++] = d;
-          tri[t++] = b; tri[t++] = e; tri[t++] = d;
-        }
-      }
-      this.count = tri.length;
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.bufUV);
-      gl.bufferData(gl.ARRAY_BUFFER, this.uv, gl.STATIC_DRAW);
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.bufIdx);
-      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, tri, gl.STATIC_DRAW);
+      this.ctx = visible.getContext("2d",{alpha:true,willReadFrequently:true});
+      this.blurOK = "filter" in this.ctx;
     },
 
     setImage(img, w, h) {
-      const gl = this.gl;
-      this.w = w; this.h = h;
-      // render the warp larger than it is shown, then average down on composite
-      this.glCanvas.width = w * SS; this.glCanvas.height = h * SS;
-      this.out.width = w; this.out.height = h;
-      this.ctx = this.out.getContext("2d");
-      this.ctx.imageSmoothingEnabled = true;
-      this.ctx.imageSmoothingQuality = "high";
-      gl.bindTexture(gl.TEXTURE_2D, this.tex);
-      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);      // a cut-out portrait keeps clean edges
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
-      gl.viewport(0, 0, w * SS, h * SS);
-      // undeformed copy, so rigid parts (teeth) can be stamped back unstretched
+      this.out.width = this.w = w;
+      this.out.height = this.h = h;
       this.srcCanvas = this.srcCanvas || document.createElement("canvas");
       this.srcCanvas.width = w; this.srcCanvas.height = h;
-      this.srcCanvas.getContext("2d").drawImage(img, 0, 0, w, h);
+      const src = this.srcCanvas.getContext("2d",{alpha:true,willReadFrequently:true});
+      src.imageSmoothingQuality = "high";
+      src.drawImage(img, 0, 0, w, h);
+      const pixels = src.getImageData(0, 0, w, h);
+      this.paint = T.raster(pixels, this.ctx, w, h);
       this.ready = true;
+      return pixels;
     },
 
     warpPoint(p, f) {
@@ -237,36 +139,7 @@ window.TAS = window.TAS || {};
 
     /** f = {cps, jaw, head}; interior = null or {pts, geo, mouth, strength} */
     frame(f, interior) {
-      const gl = this.gl, w = this.w, h = this.h;
-      const base = this.base, pos = this.pos, n = base.length >> 1;
-      const o = [0, 0];
-      for (let i = 0, k = 0; i < n; i++, k += 2) {
-        displace(base[k] * w, base[k + 1] * h, f.cps, f.jaw, f.head, o, f.torso);
-        // the picture's own border must not come into view when the body moves away from it
-        if (base[k + 1] === 1 && o[1] < h) o[1] = h;
-        if (base[k] === 0 && o[0] > 0) o[0] = 0; else if (base[k] === 1 && o[0] < w) o[0] = w;
-        pos[k] = (o[0] / w) * 2 - 1;
-        pos[k + 1] = 1 - (o[1] / h) * 2;
-      }
-      gl.useProgram(this.prog);
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.bufPos);
-      gl.bufferData(gl.ARRAY_BUFFER, pos, gl.DYNAMIC_DRAW);
-      const aPos = gl.getAttribLocation(this.prog, "aPos");
-      gl.enableVertexAttribArray(aPos); gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.bufUV);
-      const aUV = gl.getAttribLocation(this.prog, "aUV");
-      gl.enableVertexAttribArray(aUV); gl.vertexAttribPointer(aUV, 2, gl.FLOAT, false, 0, 0);
-      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tex);
-      gl.uniform1i(gl.getUniformLocation(this.prog, "uTex"), 0);
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.bufIdx);
-      gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
-      gl.drawElements(gl.TRIANGLES, this.count, gl.UNSIGNED_SHORT, 0);
-
-      const ctx = this.ctx;
-      ctx.filter = "none";
-      ctx.globalAlpha = 1;
-      ctx.clearRect(0, 0, w, h);
-      ctx.drawImage(this.glCanvas, 0, 0, w, h);      // SSx downsample = antialiasing
+      this.paint(f, displace);
       if (interior && interior.strength > 0) this.mouthInterior(f, interior);
       if (interior) this.drawSeam(f, interior);
     },
@@ -419,7 +292,7 @@ window.TAS = window.TAS || {};
       const ctx = this.ctx, m = it.mouth;
       // reset each frame so an early return never leaves a stale occluder
       this.apertureRing = null;
-      const alpha = smoothstep(0.09, 0.30, m.open) * it.strength;
+      const alpha = smoothstep(0.01, 0.22, m.open) * it.strength;
       if (alpha <= 0.004) return;
 
       const WT = this.warpPoint(it.pts.mouthTop, f);
@@ -459,7 +332,7 @@ window.TAS = window.TAS || {};
            lower, so inset each chain by the teeth thickness measured from the
            photo. Teeth do not change size as the mouth opens, so these insets
            stay fixed and the gap between them grows on its own. */
-        let PP = P, splitTeeth = false, synthSeam = false;
+        let PP = P, splitTeeth = false, synthSeam = false, centreGap = 0;
         if (col && col.visible && col.upperPoly && this.srcCanvas) {
           /* Bound the cavity by where the teeth ACTUALLY END UP — the bottom
              edge of the rigid upper stamp and the top edge of the rigid lower
@@ -523,13 +396,13 @@ window.TAS = window.TAS || {};
              Everything drawn inside — teeth band, cavity, tongue — then scales
              directly with the jaw. */
           const dn0 = it.down || { x: 0, y: 1 };
-          const seamRest = (() => {
-            let lo = 1e9, hi = -1e9;
-            for (const q of it.lipInner) { const v = q.x * dn0.x + q.y * dn0.y; if (v < lo) lo = v; if (v > hi) hi = v; }
-            return hi - lo;
-          })();
-          if (seamRest < width * 0.16) {
-            const U = P.slice(0, 11);
+          if (m.gapRatio < 0.05 && P.length === 20) {
+            // Track both margins. This keeps the dark line of a closed
+            // portrait inside the new opening even as the lips round.
+            const U = P.slice(0, 11).map((q, i) => {
+              const other = P[(20 - i) % 20];
+              return { x: (q.x + other.x) / 2, y: (q.y + other.y) / 2 };
+            });
             /* 0.32 → 0.26: on a pressed-lips portrait the synthesised opening
                was outsized — at the parted rest pose it already spanned ~25%
                of the mouth width, more cavity than a naturally parted mouth
@@ -574,12 +447,14 @@ window.TAS = window.TAS || {};
               capUp = Math.min(capUp * (1 + 1.2 * spk), dUp * (0.19 + 0.40 * spk));
               capDn = Math.min(capDn * (1 + 1.2 * spk), dDn * (0.27 + 0.46 * spk));
             }
+            centreGap = capUp + capDn;
+            const taper = i => Math.pow(Math.sin(Math.PI * i / 10), 1 + 1.8 * m.round);
             const top = U.map((q, i) => {
-              const t = Math.sin(Math.PI * i / 10);
+              const t = taper(i);
               return { x: q.x - dn0.x * capUp * t, y: q.y - dn0.y * capUp * t };
             });
             const bot = U.map((q, i) => {
-              const t = Math.sin(Math.PI * i / 10);
+              const t = taper(i);
               return { x: q.x + dn0.x * capDn * t, y: q.y + dn0.y * capDn * t };
             });
             PP = top.concat(bot.slice().reverse());
@@ -602,7 +477,7 @@ window.TAS = window.TAS || {};
           for (const q of pts) { const v = q.x * dnA.x + q.y * dnA.y; if (v < lo) lo = v; if (v > hi) hi = v; }
           return hi - lo;
         };
-        const gapPx = spanDown(PP);
+        const gapPx = synthSeam ? centreGap : spanDown(PP);
 
         let alpha2;
         if (splitTeeth) {
@@ -629,7 +504,7 @@ window.TAS = window.TAS || {};
           alpha2 = smoothstep(restGap + 0.6, restGap + width * 0.06, gapPx) * it.strength;
         } else if (synthSeam) {
           // the ring is ours, so the gap is exactly the synthesised opening
-          alpha2 = smoothstep(width * 0.015, width * 0.06, gapPx) * it.strength;
+          alpha2 = smoothstep(width * 0.003, width * 0.035, gapPx) * it.strength;
         } else {
           /* No teeth in shot. Many portraits still have the lips parted, so the
              photo already contains an interior — fade in on the opening added
@@ -749,7 +624,7 @@ window.TAS = window.TAS || {};
           octx.clip(ap);
         }
 
-        if (this.blurOK) octx.filter = "blur(" + Math.max(0.6, openPx * 0.06).toFixed(2) + "px)";
+        if (this.blurOK) octx.filter = "blur(" + (synthSeam ? 0.45 : Math.max(0.6, openPx * 0.06)).toFixed(2) + "px)";
         /* A faded grey, not a black hole. The interior of a mouth in a lit
            portrait is a soft shadow, and painting it near-black reads as a gap
            punched through the face. */
@@ -806,7 +681,7 @@ window.TAS = window.TAS || {};
              teeth and fades it. This is what makes speech read as lips
              working over teeth rather than a hole opening and closing. */
           const lipShow = clamp(1 + 0.50 * m.teeth + 0.28 * m.wide - 0.55 * m.round, 0.15, 1.30);
-          const showU = smoothstep(0.10, 0.30, m.open) * lipShow;
+          const showU = smoothstep(0.16, 0.42, m.open) * lipShow;
           if (showU > 0.01 && gapPx > 0.8) {
             /* The chain used to be RAISED into the lower edge of the upper lip
                (a "bite" meant to thin the lip), which painted teeth ON the lip.
@@ -1018,7 +893,17 @@ window.TAS = window.TAS || {};
              the opening reads as the subject's own mouth in shadow; the
              strength still grows with the aperture so the seam smear stays
              covered at wide vowels. */
-          const baseA = smoothstep(0.14, 0.48, openPx / Math.max(1, width)) * 0.55 * it.strength;
+          const baseA = synthSeam ? 1 : smoothstep(0.14, 0.48, openPx / Math.max(1, width)) * 0.55 * it.strength;
+          if (synthSeam) {
+            // A closed photo has no interior pixels. Mask its original
+            // seam with a soft, warm shadow that follows the head angle.
+            const top = PP[5], bottom = PP[16];
+            const shade = octx.createLinearGradient(top.x, top.y, bottom.x, bottom.y);
+            shade.addColorStop(0, "#451e23");
+            shade.addColorStop(0.38, "#32161c");
+            shade.addColorStop(1, "#74373e");
+            octx.fillStyle = shade;
+          }
           if (baseA > 0.01) {
             octx.globalAlpha = Math.min(1, baseA);
             octx.fill(path);          // fillStyle is g2, set above
@@ -1066,7 +951,7 @@ window.TAS = window.TAS || {};
                            : shade([168, 118, 112], Math.min(140, interiorLum * 1.35));
           pg.addColorStop(0, pink);
           pg.addColorStop(1, "rgba(0,0,0,0)");
-          octx.globalAlpha = 0.30;
+          octx.globalAlpha = synthSeam ? 0.09 : 0.30;
           octx.fillStyle = pg;
           octx.fill(path);
           /* DEPTH VIGNETTE shaped by the aperture itself (user reference pair):
@@ -1128,7 +1013,8 @@ window.TAS = window.TAS || {};
              NEVER sit on or below the lower lip, so it is set well back
              INSIDE the mouth, behind the lip's inner margin, and reads as a
              subtle hint deeper in the cavity. */
-          const inset = (dir > 0 ? 0.35 : clamp(openPx * 0.10, 1.2, 3.0)) * dir;
+          if (synthSeam) best = projE(dir > 0 ? PP[5] : PP[16]);
+          const inset = synthSeam ? -0.5 * dir : (dir > 0 ? 0.35 : clamp(openPx * 0.10, 1.2, 3.0)) * dir;
           const slide = best + inset - (mbx * dnE.x + mby * dnE.y);
           const ex0 = mbx + dnE.x * slide, ey0 = mby + dnE.y * slide;
           /* Half-LENGTH of the band across the mouth. 0.75 spanned the whole
@@ -1139,7 +1025,7 @@ window.TAS = window.TAS || {};
              which sits at the arch centre, so ±halfE is centred on the mouth.
              Shared by the tint-erase and the draw, so the grey still never
              sits on a tooth and the corners keep their cavity. */
-          const acrossE = { x: -dnE.y, y: dnE.x }, halfE = width * 0.21;
+          const acrossE = { x: -dnE.y, y: dnE.x }, halfE = width * (synthSeam ? 0.27 : 0.21);
           const p0 = { x: ex0 - acrossE.x * halfE, y: ey0 - acrossE.y * halfE };
           const p1 = { x: ex0 + acrossE.x * halfE, y: ey0 + acrossE.y * halfE };
           return { p0, p1, p2: { x: p1.x + dnE.x * TE, y: p1.y + dnE.y * TE },
@@ -1153,7 +1039,7 @@ window.TAS = window.TAS || {};
         };
         // lift the tint out of BOTH teeth bands, so grey never sits on a tooth
         for (const [gen, dir] of [[genT, 1], [genL, -1]]) {
-          if (!gen || noPaint) continue;
+          if (!gen || noPaint || synthSeam) continue;
           octx.globalCompositeOperation = "destination-out";
           octx.fillStyle = "#000";
           bandPath(teethBand(gen, dir));
@@ -1178,7 +1064,7 @@ window.TAS = window.TAS || {};
              where the lips and cavity are both dark and neutral, which is a cue
              luminance alone cannot give. Brightened as well as strengthened, so
              it stays visible against a dark interior rather than merging with it. */
-          octx.globalAlpha = lower * (0.72 + 0.24 * darkLip);
+          octx.globalAlpha = lower * (synthSeam ? 0.58 : 0.72 + 0.24 * darkLip);
           /* Place the tongue in the FACE frame, not in image space. The old code
              centred it at ((minX+maxX)/2, maxY) — raw bounding-box coordinates.
              On a tilted head the bbox's lowest point is a mouth CORNER, not the
@@ -1311,13 +1197,18 @@ window.TAS = window.TAS || {};
               const wF = [0.14, 0.16, 0.20, 0.20, 0.16, 0.14];  // canine..centrals..canine
               const lF = [0.76, 0.90, 1.00, 1.00, 0.90, 0.76];  // relative lengths
               const cum = [0]; for (let i = 0; i < 6; i++) cum.push(cum[i] + wF[i]);
-              const ug = octx.createLinearGradient(0, 0, 0, Tt);
-              ug.addColorStop(0, enamel(0.985));    // softened — suggest, not shine
-              ug.addColorStop(1, enamel(0.865));
+              // Recess the sides of the arch in shadow. Extend the enamel
+              // behind the upper lip and let the curved opening clip it.
+              const ug = octx.createLinearGradient(0, 0, Lb, 0);
+              ug.addColorStop(0, "rgba(168,135,123,0)");
+              ug.addColorStop(0.22, enamel(0.89));
+              ug.addColorStop(0.50, enamel(1.04));
+              ug.addColorStop(0.78, enamel(0.89));
+              ug.addColorStop(1, "rgba(168,135,123,0)");
               octx.fillStyle = ug;
               octx.beginPath();
-              octx.moveTo(0, 0);
-              octx.lineTo(Lb, 0);
+              octx.moveTo(0, -Tt);
+              octx.lineTo(Lb, -Tt);
               octx.lineTo(Lb, Tt * lF[5] * 0.62);
               for (let i = 5; i >= 0; i--) {
                 const xL = cum[i] * Lb, xR = cum[i + 1] * Lb, w = xR - xL;

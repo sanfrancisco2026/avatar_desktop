@@ -13,9 +13,15 @@ app.whenReady().then(()=>{
  ipcMain.handle('rank',(_,query,passages,check)=>require('../player/rerank').rank(query,passages,check))
  ipcMain.handle('preview',(_,voice)=>new Promise((resolve,reject)=>{
   if(!voices.includes(voice))return reject(Error('Unknown voice'))
-  const child=execFile(speech,[voice],{encoding:'buffer',windowsHide:true,timeout:15000,maxBuffer:4000000},(err,data)=>err?reject(err):resolve(data))
+  const text='Hello! I am your desktop avatar. What would you like to know?'
+  const child=execFile(speech,[voice,'--timed'],{encoding:'buffer',windowsHide:true,timeout:15000,maxBuffer:4000000},(err,audio,metadata)=>{
+   if(err)return reject(err)
+   let timing=null
+   if(metadata.length)try{timing=JSON.parse(metadata.toString('utf8'))}catch{}
+   resolve({audio,timing,text})
+  })
   child.stdin.on('error',()=>{})
-  child.stdin.end('Hello! I am your desktop avatar. What would you like to know?')
+  child.stdin.end(text)
  }))
  let busy=false,saved
  let importer

@@ -24,7 +24,8 @@ resources/
       index.html, style.css            Transparent window controls
       chat.js, mic.js                  Questions, cancellation and playback
       dsp.js, viseme.js                Audio features and mouth targets
-      rig.js, render.js                Motion and drawing
+      motion.js, rig.js                Speech emphasis, facial expression and pose
+      raster.js, render.js             CPU mesh drawing and lip compositing
   Speech.exe                           .NET System.Speech helper
   ggml-base-q5_1.bin                   Whisper model
   stt/                                 whisper-cli.exe and required DLLs
@@ -160,6 +161,8 @@ See [model provenance](../MODEL-NOTICES.txt), [voice notices](../VOICE-NOTICES.t
 [Speech.cs](../Speech.cs) selects the installed voice, warms it silently and stays available for successive segments. Each request is a Base64 line containing UTF-8 text. The response has two little-endian 32-bit lengths followed by WAV data and optional timing JSON. Supported US English voices can provide phoneme timing. The player checks timing against decoded audio duration and falls back to estimated alignment if necessary.
 
 [Chat playback](../player/ui/chat.js) prefers a short opening phrase, then prepares longer segments of up to 440 characters. While one segment plays, the player prepares the next. [DSP](../player/ui/dsp.js) and [visemes](../player/ui/viseme.js) drive the [rig](../player/ui/rig.js) and [renderer](../player/ui/render.js) using the audio clock. Worker failure falls back to local processing. A new question stops playback, invalidates stale work and cancels queued speech. Muting keeps the speaker visible under a red slash and leaves voice input available.
+
+The Creator's **Listen** preview and the player both use the [motion planner](../player/ui/motion.js). It uses pitch, energy and pauses to time brow raises, blinks and nods. Lip closures follow the phoneme timing directly. A continuous posture clock bridges speech segments. The [CPU renderer](../player/ui/raster.js) moves the hair and head together and limits jaw deformation to the face. These controls use the existing audio and landmarks without an extra model or network call.
 
 ## Failure boundaries
 

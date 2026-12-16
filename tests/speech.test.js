@@ -4,12 +4,38 @@ const {spawnSync}=require("node:child_process")
 const path=require("node:path"),fs=require("node:fs")
 const helper=path.resolve(__dirname,"../.cache/Speech.exe")
 global.window={}
-for(const file of ["dsp","viseme","rig"])require("../player/ui/"+file)
+for(const file of ["dsp","viseme","rig","motion"])require("../player/ui/"+file)
 const {dsp,viseme}=window.TAS
 
 test("letter names are independent of their word-initial sounds",()=>{
  assert.deepEqual(viseme.g2p("B P M Y").map(x=>x.ph.join(" ")),["B IY","P IY","EH M","W AY"])
  assert.equal(viseme.wordPhones("yellow")[0],"Y")
+})
+
+test("English fallback keeps the library glide and uses the spoken syllables",()=>{
+ const word="L AY B R EH R IY"
+ const text="Library, LIBRARY, libraries, library's, library’s, librarian, Creator, avatar."
+ assert.deepEqual(viseme.g2p(text).map(x=>x.ph.join(" ")),
+  [word,word,word+" Z",word+" Z",word+" Z",word+" AH N","K R IY EY T ER","AE V AH T AA R"])
+ const {timingOptions}=window.TAS.motion,phones=[{p:"B",t0:0,t1:.05}]
+ assert.deepEqual(timingOptions({duration:1},{duration:1,phones},text),{phones})
+ for(const timing of [null,{duration:2,phones},{duration:1,phones:[]}]){
+  assert.deepEqual(timingOptions({duration:1},timing,text),{text,synthesized:true})
+ }
+})
+
+test("Windows voices pronounce Library and slash-separated letters without reading the separators",{skip:!fs.existsSync(helper)},t=>{
+ const run=(args,input="")=>spawnSync(helper,args,{input,windowsHide:true,maxBuffer:16000000,timeout:18000})
+ const voices=run([]).stdout.toString().trim().split(/\r?\n/).filter(v=>/^Microsoft (David|Zira) Desktop$/.test(v))
+ if(!voices.length)return t.skip("David and Zira unavailable")
+ const library="L AY B R EH R IY"
+ for(const name of voices){
+  for(const [input,expected] of [["Library. Libraries. Library's.",[library,library+" Z",library+" Z"].join(" ")],["B/P/M/Y","B IY P IY EH M W AY"]]){
+   const {status,stderr}=run([name,"--timed"],input)
+   assert.equal(status,0)
+   assert.equal(JSON.parse(stderr).phones.map(phone=>phone.p).join(" "),expected,name)
+  }
+ }
 })
 
 test("one Windows speech session frames each reply and resets phoneme timing",{skip:!fs.existsSync(helper)},t=>{

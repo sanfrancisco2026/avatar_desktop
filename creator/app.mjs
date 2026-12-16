@@ -1,11 +1,15 @@
 import {prepare} from './prepare.mjs'
 import {extract,chunks,websiteEntries} from './content.mjs'
 const $=s=>document.querySelector(s),documents=[],api=window.creator
-let portrait,busy=false,audio,preview
+let portrait,busy=false,preview,previewContext,playing,detachPortrait
+function stopPreview(){
+ playing?.source.stop()
+ playing=null
+}
 const mic=window.attachQuestionMic({
  button:$('#mic'),input:$('#question'),status:$('#micStatus'),
  available:()=>!$('#tryAnswer').disabled,
- before:()=>audio?.pause(),
+ before:stopPreview,
  transcribe:(wav,lang)=>api.transcribe(wav,lang),cancelMic:api.cancelMic,
  submit:question=>{$('#question').value=question;$('#ask').requestSubmit()}
 })
@@ -103,9 +107,14 @@ $('#add').onclick=()=>$('#docs').click()
 $('#notes').oninput=$('#url').oninput=()=>{resetPreview();update()}
 $('#photo').onchange=e=>run('Finding the face and removing the background…',async()=>{
  const file=e.target.files[0];e.target.value=''
+ stopPreview()
  portrait=await prepare(file)
- $('img').src='data:image/png;base64,'+portrait.png
- $('img').hidden=false;$('#empty').hidden=true
+ detachPortrait?.()
+ const img=$('#stage img')
+ img.src='data:image/png;base64,'+portrait.png
+ img.hidden=false;$('#empty').hidden=true
+ await img.decode()
+ detachPortrait=window.TAS.motion.animate($('#stage canvas'),img,portrait,()=>playing)
  $('#choose').textContent='Replace portrait'
  status('Portrait ready.')
 })
@@ -152,14 +161,29 @@ $('#ask').onsubmit=e=>{
  })
 }
 $('#listen').onclick=()=>run('Preparing preview…',async()=>{
- audio?.pause()
- const bytes=await api.preview($('#voice').value)
- const src=URL.createObjectURL(new Blob([bytes],{type:'audio/wav'}))
- audio=new Audio(src);audio.onended=()=>URL.revokeObjectURL(src)
- await audio.play();status('')
+ stopPreview()
+ const ctx=previewContext??=new AudioContext()
+ if(ctx.state==='suspended')await ctx.resume()
+ const {audio,timing,text}=await api.preview($('#voice').value)
+ const buf=await ctx.decodeAudioData(new Uint8Array(audio).buffer)
+ const source=ctx.createBufferSource()
+ source.buffer=buf;source.connect(ctx.destination)
+ let track=null
+ if(portrait){
+  const {dsp,motion}=window.TAS
+  track=dsp.analyse(buf,motion.timingOptions(buf,timing,text))
+  track.cues=motion.plan(track,text)
+ }
+ source.onended=()=>{
+  source.disconnect()
+  if(playing?.source===source)playing=null
+ }
+ playing={ctx,source,track,start:ctx.currentTime}
+ source.start(playing.start)
+ status('')
 })
 $('#generate').onclick=()=>run('Choose where to save the app…',async()=>{
- audio?.pause()
+ stopPreview()
  const book=await selectedBook()
  const file=await api.generate({portrait,voice:$('#voice').value,book})
  status(file?'Saved '+file:'Save canceled.')

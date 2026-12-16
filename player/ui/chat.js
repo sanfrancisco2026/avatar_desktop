@@ -98,22 +98,8 @@ $('form').onsubmit=async e=>{
 }
 async function animate(){
  await img.decode()
- const {pts,h}=faceData, geo=T.rig.derive(pts,1)
- $('#figure').style.aspectRatio='540/'+h
- T.render.init(canvas);T.render.setImage(img,540,h)
- const rest={jaw:0,wide:0,round:0,teeth:0,energy:0,pitch:0,accent:0}
- let last=-1
- function frame(ms){
-  if(ms-last<(track?15:65))return requestAnimationFrame(frame)
-  last=ms
-  const latency=track?Math.min(.4,ctx.outputLatency||ctx.baseLatency||0):0
-  const t=ms/1000,a=track?T.dsp.sample(track,ctx.currentTime-start-latency+.03):rest
-  const f=T.rig.build(pts,geo,a,{gain:1,jawGain:1,sway:.72,expr:1,emotion:'friendly',smileBias:0,body:.32,blink:Math.max(0,1-Math.abs(t%4.7-3.1)*9),breathe:true,eyeContact:true,openScale:1},t)
-  T.render.frame(f,{pts,mouth:f.mouth,strength:1,lipInner:geo.lipInner,down:{x:geo.dx,y:geo.dy},mouthWidth:geo.mouthW})
-  img.hidden=true
-  requestAnimationFrame(frame)
- }
- requestAnimationFrame(frame)
+ $('#figure').style.aspectRatio='540/'+faceData.h
+ T.motion.animate(canvas,img,faceData,()=>track&&{track,ctx,start})
 }
 animate().catch(console.error)
 
@@ -154,10 +140,10 @@ async function speak(text,id){
   if(!result)throw Error('Speech unavailable')
   const buf=await ctx.decodeAudioData(new Uint8Array(result.audio).buffer)
   if(id!==turn)return
-  const timing=result.timing
-  const valid=timing?.phones?.length && Math.abs(timing.duration-buf.duration)<.045
-  const opts=valid?{phones:timing.phones}:{text:part}
-  return {buf,motion:await analyse(buf,opts,id)}
+  const motion=await analyse(buf,T.motion.timingOptions(buf,result.timing,part),id)
+  if(id!==turn)return
+  motion.cues=T.motion.plan(motion,part)
+  return {buf,motion}
  }
  const load=part=>prepare(part).catch(()=>null)
  let ready=load(parts[0])

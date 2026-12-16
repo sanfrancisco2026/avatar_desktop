@@ -15,7 +15,7 @@ class Speech {
  }
  static string PrepareText(string text, bool englishVoice){
   text=text.Trim();
-  if(englishVoice && Regex.IsMatch(text,@"^[A-Za-z](?:[\s,;-]+(?:and\s+)?[A-Za-z])*[.!?]?$",RegexOptions.IgnoreCase)){
+  if(englishVoice && Regex.IsMatch(text,@"^[A-Za-z](?:[\s,;/\u2013-]+(?:and\s+)?[A-Za-z])*[.!?]?$",RegexOptions.IgnoreCase)){
    // Keep letter names distinct, even if the input only uses spaces.
    var names=new List<string>();
    foreach(Match m in Regex.Matches(text,@"\b[A-Za-z]\b"))names.Add(m.Value.ToUpperInvariant());

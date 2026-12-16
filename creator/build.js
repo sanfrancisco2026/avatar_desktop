@@ -2,7 +2,7 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
 const {randomUUID}=require('node:crypto')
 const exec=require('node:util').promisify(require('node:child_process').execFile)
 const root=path.resolve(__dirname,'..')
-const files=['package.json','main.js','bridge.js','answer.js','rerank.js','recognition.js','ui/mic.js','ui/index.html','ui/style.css','ui/chat.js','ui/dsp.js','ui/viseme.js','ui/rig.js','ui/render.js']
+const files=['package.json','main.js','bridge.js','answer.js','rerank.js','recognition.js','ui/mic.js','ui/index.html','ui/style.css','ui/chat.js','ui/dsp.js','ui/viseme.js','ui/rig.js','ui/raster.js','ui/render.js','ui/motion.js']
 // Native modules and the local model must be real files outside the ASAR.
 async function copyRanking(resources){
  const ranking=path.join(resources,'ranking')
