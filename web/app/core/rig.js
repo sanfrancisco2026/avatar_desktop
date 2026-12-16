@@ -116,8 +116,7 @@ window.TAS = window.TAS || {};
     };
   }
 
-  /** Derive the working coordinate frame and the implied anatomy.
-   *  `hair` scales the head region to cover the actual hair volume. */
+  /** Derive the local face axes and the rest pose. */
   function derive(p, hair) {
     const midEyeX = (p.eyeL.x + p.eyeR.x) / 2, midEyeY = (p.eyeL.y + p.eyeR.y) / 2;
     let ax = p.eyeR.x - p.eyeL.x, ay = p.eyeR.y - p.eyeL.y;
@@ -154,55 +153,16 @@ window.TAS = window.TAS || {};
       hingeHalf = eyeSpan * 1.02;
     }
 
-    /* Head ellipse. It must hug the actual head: the mask in render.js fades
-       out only at e=1.55, i.e. ~1.24x the radii, so an over-large ellipse drags
-       the shoulders and background along with the head — and swallows the torso
-       region entirely, cancelling its lag. Fit it to the face oval when we have
-       one, and keep it tight when we do not. */
-    /* The face oval is NOT the head. Landmark 10 sits at the top of the
-       forehead, and 234/454 at the jaw — so an ellipse fitted to them excludes
-       the cranium, the hair and the ears, leaving them behind while the face
-       turns. Extend it by anthropometric proportion: the skull rises roughly
-       0.34x the forehead-to-chin distance above the hairline, and the head
-       including ears is ~1.18x the mandible width. Hair volume cannot be
-       inferred from face landmarks at all, so `hair` scales those margins. */
+    // Estimate the outer shoulder bounds using the measured face width.
     const hairK = hair === undefined ? 1 : clamp(hair, 0.6, 2.2);
-    let head;
-    if (e && e.top && e.jawL && e.jawR) {
-      const halfW = Math.hypot(e.jawR.x - e.jawL.x, e.jawR.y - e.jawL.y) / 2;
-      const topD = (e.top.x - midEyeX) * dx + (e.top.y - midEyeY) * dy;   // negative, up
-      const chinD = (p.chin.x - midEyeX) * dx + (p.chin.y - midEyeY) * dy;
-      const ovalH = Math.max(chinD - topD, halfW);
-      const upD = topD - ovalH * 0.34 * hairK;        // cranium + hair
-      const downD = chinD + ovalH * 0.12;             // under the jaw, into the neck
-      const midD = (upD + downD) / 2;
-      head = {
-        cx: midEyeX + dx * midD, cy: midEyeY + dy * midD,
-        rx: halfW * 1.18 * hairK, ry: (downD - upD) / 2,
-      };
-    } else {
-      const up = -faceH * 0.85 * hairK, down = faceH * 1.12;
-      const midD = (up + down) / 2;
-      head = {
-        cx: midEyeX + dx * midD, cy: midEyeY + dy * midD,
-        rx: eyeSpan * 1.30 * hairK, ry: (down - up) / 2,
-      };
-    }
-    /* Rigid to the ellipse edge, then a long blend outward. A head is a solid
-       object: hair, ears and skull must travel with the face as ONE piece, and
-       the only place that should stretch is the neck. */
-    head.core = 1.0; head.edge = 1.95;
-    // Neck pivot: the head rotates about the top of the spine, well below the
-    // chin — pivoting at the face centre is what makes 2D heads look like they
-    // are sliding rather than turning.
-    const neck = { x: p.chin.x + dx * faceH * 0.55, y: p.chin.y + dy * faceH * 0.55 };
-
-    /* Torso: shoulders and chest, starting below the head. Its upper falloff
-       and the head's lower falloff meet in the neck, which is what lets the
-       neck stretch and twist between them instead of tearing. */
+    const halfWidth = e && e.jawL && e.jawR
+      ? Math.hypot(e.jawR.x - e.jawL.x, e.jawR.y - e.jawL.y) * 0.59
+      : eyeSpan * 1.30;
+    // Broad torso bounds. The renderer limits breathing to the chest below
+    // the collar, using each vertex's original distance from the chin.
     const torso = {
       cx: p.chin.x + dx * faceH * 1.55, cy: p.chin.y + dy * faceH * 1.55,
-      rx: Math.max(head.rx * 1.9, eyeSpan * 2.4), ry: faceH * 1.50,
+      rx: Math.max(halfWidth * hairK * 1.9, eyeSpan * 2.4), ry: faceH * 1.50,
       core: 0.80, edge: 1.60,
     };
 
@@ -210,7 +170,7 @@ window.TAS = window.TAS || {};
       ax, ay, dx, dy, eyeSpan, mouthW, faceH, gapRatio,
       midEye: { x: midEyeX, y: midEyeY },
       mouthC: { x: mouthCx, y: mouthCy },
-      hinge, hingeHalf, neck, measured: !!e,
+      hinge, hingeHalf, measured: !!e,
       browL: pick(e && e.browL, off(p.eyeL.x, p.eyeL.y, 0, -eyeSpan * 0.34)),
       browR: pick(e && e.browR, off(p.eyeR.x, p.eyeR.y, 0, -eyeSpan * 0.34)),
       browInL: pick(e && e.browInL, off(p.eyeL.x, p.eyeL.y, eyeSpan * 0.22, -eyeSpan * 0.32)),
@@ -231,7 +191,7 @@ window.TAS = window.TAS || {};
       // eye aperture drives how far a blink has to travel to actually close
       apertureL: e && e.lidL && e.underL ? Math.hypot(e.underL.x - e.lidL.x, e.underL.y - e.lidL.y) : eyeSpan * 0.23,
       apertureR: e && e.lidR && e.underR ? Math.hypot(e.underR.x - e.lidR.x, e.underR.y - e.lidR.y) : eyeSpan * 0.23,
-      head, torso,
+      torso,
     };
   }
 
@@ -325,7 +285,7 @@ window.TAS = window.TAS || {};
     const sideB = 0.16 * vnoise(44, t * 0.14);            // brow imbalance, ±16%
     const sideS = 0.12 * vnoise(45, t * 0.11);            // mouth-corner imbalance, ±12%
     const browWander = 0.10 * vnoise(46, t * 0.5) * act0 * expr;
-    const duch = nodSm * 0.30 * act0;                     // emphasis narrows the eyes
+    const duch = nodSm * 0.30 * act0 + (o.cheekLift || 0);
     // Relax the corners during lip contact and the rounded W in "why".
     const smile = clamp(em.smile * emoInt + o.smileBias + a.energy * 0.06 * expr, -0.8, 1.1)
                 * (1 - 0.65 * Math.max(contact, round));
@@ -578,7 +538,9 @@ window.TAS = window.TAS || {};
     const jaw = {
       hx: g.hinge.x, hy: g.hinge.y, ux: g.dx, uy: g.dy, sx: g.ax, sy: g.ay,
       len: g.faceH, amount: jawOpen * 0.115, half: g.hingeHalf,
-      cx: g.head.cx, cy: g.head.cy, rx: g.head.rx, ry: g.head.ry,
+      // Face coordinates for the jaw and cheeks, independent of hair volume.
+      chinX: p.chin.x, chinY: p.chin.y,
+      chinOffset: (p.chin.x - g.midEye.x) * g.ax + (p.chin.y - g.midEye.y) * g.ay,
       /* The mandible starts at the mouth line. Everything above it — upper lip,
          nose, cheeks — is fixed to the skull and must NOT be carried down when
          the jaw drops. Without this gate the jaw field pulled the upper lip
@@ -648,32 +610,13 @@ window.TAS = window.TAS || {};
     // slightly longer arc — a slow settle reads as intent, a quick dip as noise
     const bob = (eBob > 0 && eBob < 0.85) ? Math.sin(Math.PI * (eBob / 0.85)) * bobAmp : 0;
 
-    /* Real heads rotate about the top of the spine in yaw and pitch; they do not
-       slide. Drive yaw/pitch/roll as ANGLES about the neck, then derive the
-       translation from that rotation, so the axes are coupled the way a neck
-       couples them instead of being three independent noise channels. */
-    // posture only re-settles while engaged; a still listener holds its pose
+    // The head settles into a held pose between phrases.
     const pg = 0.06 + 0.94 * act;
-    /* Conversational head rotation is small — roughly +/-10 deg of yaw. Larger
-       swings have to be faked with translation, and translating a head across a
-       still photograph smears the background it uncovers, because a 2D warp
-       cannot invent the pixels behind a head. Keeping the angles honest is what
-       keeps the silhouette clean. */
-    /* Amplitudes raised ~1.8x (user: head/body motion was imperceptible while
-       speaking). Peak conversational yaw is now ~6 deg at slider 1 — clearly
-       visible, still well inside the +/-10 deg conversational range; the
-       sliders scale it either way. */
-    // yaw posture 0.100 → 0.125 (user: slight head TURN, eyes still on the
-    // viewer — the VOR below counter-rotates the irises so gaze holds)
     const yaw = s * (pg * 0.125 * pYaw + live * 0.070 * drift(2, t) + 0.020 * pitSm * act);
     const pitchA = s * (pg * 0.085 * pPitch + live * 0.055 * drift(3, t) + 0.090 * nod
-                        - 0.032 * pitSm * act + 0.075 * bob);
-    // a turned head naturally counter-rolls slightly — that coupling is what
-    // reads as "turning to address you" rather than "drifting".
-    // Roll posture 0.016 → 0.028 → 0.045 (user twice: tilt hard to notice):
-    // a gradual random head TILT that re-settles at phrase boundaries —
-    // ~2.6° peak at slider 1, clearly visible, still an honest tilt.
-    const roll = s * (pg * 0.045 * pRoll + live * 0.012 * drift(1, t)) - yaw * 0.055;
+                        - 0.032 * pitSm * act + 0.075 * bob + (o.nod || 0));
+    // A small counter-roll accompanies a turn.
+    const roll = s * (pg * 0.045 * pRoll + live * 0.012 * drift(1, t) + (o.tilt || 0)) - yaw * 0.055;
 
     /* Eye contact. When a head turns, the eyes counter-rotate to hold fixation
        — the vestibulo-ocular reflex — which is why someone can glance around
@@ -694,37 +637,24 @@ window.TAS = window.TAS || {};
       const yawSlow = s * (pg * 0.125 * pYaw + live * 0.070 * drift(2, t));
       const pitchSlow = s * (pg * 0.048 * pPitch + live * 0.033 * drift(3, t));
       // both against the head's motion: nodding down rolls the eyes up
-      const gx = -Math.sin(yawSlow) * R * 1.0;
+      const gx = (-Math.sin(yawSlow) + .09 * (o.glance || 0)) * R;
       const gy = -Math.sin(pitchSlow) * R * 0.9;
       const rad = es * 0.105;                     // tight: move the iris, not the lids
       push(g.irisL, gx, gy, rad);
       push(g.irisR, gx, gy, rad);
     }
 
-    const armLen = Math.hypot(g.head.cx - g.neck.x, g.head.cy - g.neck.y) || g.faceH;
-    // Rotating about the neck displaces the head centre by arm*sin(angle):
-    // yaw slides it across the face axis, pitch along the down axis.
-    // most of the turn should read as foreshortening, not as sliding
-    /* Translation coefficients 0.30/0.22 → 0.17/0.12 (user: the neck moves
-       too much). The neck is the blend zone between the rigid head and the
-       still torso, so every pixel of head translation is neck stretch —
-       carry more of the turn as foreshortening instead. */
-    const dYaw = armLen * Math.sin(yaw) * 0.17;
-    const dPitch = armLen * Math.sin(pitchA) * 0.12;
+    // A portrait has no depth map. Project pitch and yaw onto the face
+    // axes as bounded excursions, keeping the skull at its original size.
+    // Pivot the tilt at the resting chin so it does not drag the throat
+    // sideways. The jaw can still open independently of that pivot.
+    const dYaw = g.faceH * 0.018 * Math.tanh(8.5 * yaw);
+    const dPitch = g.faceH * 0.031 * Math.tanh(7 * pitchA);
     const head = {
-      cx: g.head.cx, cy: g.head.cy, rx: g.head.rx, ry: g.head.ry,
-      core: g.head.core, edge: g.head.edge,
-      ang: roll,
+      cx: p.chin.x, cy: p.chin.y,
+      ang: 0.030 * Math.tanh(roll / 0.030),
       tx: g.ax * dYaw + g.dx * dPitch,
       ty: g.ay * dYaw + g.dy * dPitch,
-      scale: 1,
-      // foreshortening in the FACE frame: a turned face narrows across,
-      // a nodding face shortens vertically. This is the cue that separates
-      // "turning to look at you" from "sliding sideways".
-      // exaggerate the foreshortening past the literal cosine: it carries the
-      // sense of a turn that we deliberately stopped carrying with translation
-      sx: Math.cos(yaw * 2.2), sy: Math.cos(pitchA * 2.2),
-      axx: g.ax, axy: g.ay, dxx: g.dx, dxy: g.dy,
       yaw, pitch: pitchA,
     };
 

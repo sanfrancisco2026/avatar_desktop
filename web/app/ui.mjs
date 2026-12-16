@@ -263,6 +263,17 @@ export async function start(installation,repair){
  $('focus').onclick=()=>go(location.hash==='#player'?'talk':'player')
  $('add-avatar').onclick=()=>{edit.load();go('create')}
  $('close-dialog').onclick=close
+ // An updated service worker serves the next page load. Leave this tab's
+ // conversation or draft intact and make the running version identifiable.
+ const build='Build '+installation.version.slice(0,8)
+ $('offline').title='Offline settings · '+build
+ let updated=false
+ navigator.serviceWorker.addEventListener('controllerchange',()=>{
+  updated=true
+  $('connect').textContent='Update ready'
+  $('offline').title='Reload this tab to use the updated app'
+  toast('Update ready. Reload this tab after finishing your chat or saving your work.')
+ })
  $('offline').onclick=guard(async()=>{
   const stored=await navigator.storage.persisted?.()
   const input=el('select','','field'),label=el('label','English microphone engine')
@@ -272,6 +283,7 @@ export async function start(installation,repair){
   input.onchange=()=>{interrupt();hearing.setMode(input.value)}
   dialog('Offline settings',label,input,el('p',Math.ceil(installation.total/1e6)+' MB of app files and models are saved in this browser. Once installed, chat works without the launcher. Export your avatars before clearing site data.'),
    el('p',stored?'This browser has granted persistent storage.':'Your browser may remove data if disk space runs low.','small muted'),
+   el('p',updated?build+' · Reload this tab to use the new version.':build,'small muted'),
    btn('Request persistent storage','lock',async()=>{close();toast(await navigator.storage.persist?.()?'Storage protected.':'Your browser manages storage. Keep exported backups.')}), 
    btn('Reinstall app files','reset',()=>dialog('Reinstall app files?',el('p','Start the launcher first. This reloads the app and discards unsaved changes. Your library is preserved.'),btn('Reinstall','reset',repair))))
  })

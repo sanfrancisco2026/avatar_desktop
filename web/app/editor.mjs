@@ -1,4 +1,4 @@
-import {records,count,groups,group,download,pack} from './core/library.mjs'
+import {records,count,groups,group,download,pack,srcOf} from './core/library.mjs'
 import {chunks,websiteEntries,extract} from './core/content.mjs'
 import {unlock} from './core/player.mjs'
 
@@ -97,6 +97,13 @@ export function editor({$,el,btn,guard,toast,mic,ask,addReply,stage,play,stop,in
   toast('Saved '+data.pages.length+' page(s). '+data.skipped+' skipped.'+(data.limited?' Page or size limit reached.':''))
   $('url').value=''
  })
+ $('save-portrait').onclick=()=>{
+  if(busy)return
+  const link=document.createElement('a')
+  link.href=srcOf(draft)
+  link.download=(draft.name||'Portrait').replace(/[^\p{L}\p{N}_ -]/gu,'_')+'.png'
+  link.click()
+ }
  $('select-photo').onclick=()=>$('photo').click()
  $('photo').onchange=operation('Preparing portrait…',async e=>{
   const file=e.target.files[0];e.target.value=''

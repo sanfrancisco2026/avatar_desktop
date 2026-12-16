@@ -1,4 +1,5 @@
 import {ort,session} from '../core/runtime.mjs'
+import {clarifyLibrary} from '../core/pronunciation.mjs'
 import {createPiperPhonemize} from '../vendor/piper-DeOu3H9E.js'
 let current, voice, config, tail=Promise.resolve()
 const url=s=>new URL('../'+s,import.meta.url).href
@@ -19,6 +20,7 @@ async function synthesize({text,name,speed}){
  })
  module.callMain(['-l',config.espeak.voice,'--input',JSON.stringify([{text}]),'--espeak_data','/espeak-ng-data'])
  if(!ids.length)throw Error('No pronunciations available')
+ clarifyLibrary(ids,text,config)
  const {noise_scale,length_scale,noise_w}=config.inference
  const run=await voice.run({
   input:new ort.Tensor('int64',BigInt64Array.from(ids,BigInt),[1,ids.length]),

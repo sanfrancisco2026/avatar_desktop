@@ -34,6 +34,11 @@ window.TAS = window.TAS || {};
   /* Words the rules below get wrong, and the function words that make up
      most of any sentence. Everything else goes through the rules. */
   const DICT = {};
+  // Use the long "i" glide before the B closure, as in the spoken voice.
+  DICT.library = ["L", "AY", "B", "R", "EH", "R", "IY"];
+  DICT.librarian = ["L", "AY", "B", "R", "EH", "R", "IY", "AH", "N"];
+  DICT.creator = ["K", "R", "IY", "EY", "T", "ER"];
+  DICT.avatar = ["AE", "V", "AH", "T", "AA", "R"];
   ("the=DH AH|a=AH|an=AE N|and=AE N D|of=AH V|to=T UH|into=IH N T UW|onto=AA N T UW|do=D UW|does=D AH Z|done=D AH N|doing=D UW IH NG|" +
    "who=HH UW|whom=HH UW M|whose=HH UW Z|two=T UW|you=Y UW|your=Y AO R|yours=Y AO R Z|i=AY|he=HH IY|she=SH IY|we=W IY|me=M IY|be=B IY|" +
    "been=B IH N|being=B IY IH NG|was=W AH Z|were=W ER|are=AA R|is=IH Z|his=HH IH Z|has=HH AE Z|have=HH AE V|having=HH AE V IH NG|as=AE Z|" +
@@ -624,7 +629,12 @@ window.TAS = window.TAS || {};
       for (let f = 0; f < n; f++) if (Lo[f] > 0.30) { loudN++; if (!inPh[f]) loudSil++; }
       const cover = (vN ? vOk / vN : 0) * (1 - (loudN ? loudSil / loudN : 0));
       const fit = { cover, gap: phones.gap, tight: phones.tight };
-      if (cover < 0.72 || phones.gap > TUNE.maxGap || phones.tight > TUNE.maxTight) return { used: false, score: 0, fit, mode };
+      // Piper spoke this transcript. Short consonants in words like "library"
+      // can hit minimum durations even when the vowels match the recording.
+      const known = opts.synthesized === true && cover >= 0.90;
+      const maxGap = known ? 1.10 : TUNE.maxGap;
+      const maxTight = known ? 0.80 : TUNE.maxTight;
+      if (cover < 0.72 || phones.gap > maxGap || phones.tight > maxTight) return { used: false, score: 0, fit, mode };
       opts._score = cover; opts._fit = fit;
     }
     if (!phones.length) return null;

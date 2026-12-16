@@ -16,7 +16,7 @@ export function base64(blob){
 }
 export async function demo(){
  const [landmarks,png]=await Promise.all([fetch('assets/mira.json').then(r=>r.json()),fetch('assets/mira.png').then(r=>r.blob()).then(base64)])
- return {id:'demo',name:'Mira',voice:'kristin',speed:1,portrait:{...landmarks,png},book:guide.map(pair=>({loc:'Avatar Studio guide',t:pair.join('\n')}))}
+ return {id:'demo',name:'Mira',voice:'kristin',speed:1,portrait:{...landmarks,png,matte:1},book:guide.map(pair=>({loc:'Avatar Studio guide',t:pair.join('\n')}))}
 }
 export const srcOf=a=>'data:image/png;base64,'+a.portrait.png
 export const group=item=>{
@@ -35,13 +35,29 @@ export function connect(){
   open.onsuccess=()=>{db=open.result;resolve()}
  })
 }
-export function records(method,...args){
- return new Promise((resolve,reject)=>{
+// Older packages have the landmarks already. Reuse them and remove only
+// the background. Leave the original local record untouched until Save.
+async function transparent(avatar,decoded){
+ if(!avatar)return
+ const {portrait}=avatar
+ if(portrait.matte===1&&(!decoded||window.TAS.matte.hasAlpha(decoded)))return avatar
+ const image=decoded||new Image()
+ if(!decoded){image.src=srcOf(avatar);await image.decode()}
+ const {cutPortrait}=await import('./prepare.mjs')
+ return {...avatar,portrait:await cutPortrait(image,portrait.pts,portrait.h)}
+}
+export async function records(method,...args){
+ const result=await new Promise((resolve,reject)=>{
   const t=db.transaction('avatars',method.startsWith('get')?'readonly':'readwrite')
   const req=t.objectStore('avatars')[method](...args)
   t.oncomplete=()=>resolve(req.result)
   t.onabort=()=>reject(t.error||Error('Could not access local storage.'))
  })
+ if(method==='get')return transparent(result)
+ if(method==='getAll'){
+  for(let i=0;i<result.length;i++)result[i]=await transparent(result[i])
+ }
+ return result
 }
 export function pack(avatar){
  const {name,voice,speed,portrait,book}=avatar
@@ -77,6 +93,6 @@ export async function unpack(file){
   image.src=srcOf({portrait})
   await image.decode()
   if(image.width*image.height>25000000)throw Error()
-  return {name:name.trim(),voice,speed,portrait,book,id:crypto.randomUUID()}
+  return transparent({name:name.trim(),voice,speed,portrait,book,id:crypto.randomUUID()},image)
  }catch{throw Error('Choose a valid .avatar exported by Avatar Studio for web.')}
 }

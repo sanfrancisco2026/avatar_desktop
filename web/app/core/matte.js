@@ -69,12 +69,16 @@
     return { c, g, d: g.getImageData(0, 0, w, h) };
   };
 
-  /** Uploaded with a transparent background already? */
+  /** Reject solid rectangles and empty mattes. Used only to validate a
+      cutout, never as the decision to skip segmentation on an upload. */
   function hasAlpha(img) {
     const { d } = pixels(img, 64, 64);
-    let n = 0;
-    for (let i = 3; i < d.data.length; i += 4) if (d.data[i] < 128) n++;
-    return n > 64 * 64 * 0.02;
+    let clear = 0, solid = 0;
+    for (let i = 3; i < d.data.length; i += 4) {
+      if (d.data[i] < 8) clear++;
+      if (d.data[i] > 180) solid++;
+    }
+    return clear > 12 && solid > 80;
   }
 
   /**
@@ -120,7 +124,9 @@
       const s = box(f, W, H, R);
       for (let i = 0; i < N; i++) if (!solid[i] && alpha[i] > 0 && den[i] > 0.004) D[i * 4 + ch] += (s[i] / den[i] - D[i * 4 + ch]) * Math.min(1, (1 - alpha[i]) * 1.4);
     }
-    for (let i = 0; i < N; i++) D[i * 4 + 3] = Math.round(alpha[i] * 255);
+    // Intersect with the original alpha. A pre-existing hole or wispy
+    // edge can never turn opaque when the person mask is applied.
+    for (let i = 0; i < N; i++) D[i * 4 + 3] = Math.round(alpha[i] * D[i * 4 + 3]);
     g.putImageData(d, 0, 0);
     return c;
   }

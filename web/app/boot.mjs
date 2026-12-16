@@ -49,7 +49,7 @@ try{
  await prepare()
  const installed=await status()
  if(installed.missing.length)throw Error('Some offline files are missing. Restart the launcher and try again.')
- for(const file of ['dsp','viseme','rig','render','lips','matte','mic'])await loadScript(file)
+ for(const file of ['dsp','viseme','rig','raster','render','lips','matte','mic'])await loadScript(file)
  const ui=await import('./ui.mjs')
  await ui.start(installed,repair)
  get('connect').textContent='Offline ready'

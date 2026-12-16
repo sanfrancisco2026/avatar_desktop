@@ -1,23 +1,32 @@
 import {engine} from './jobs.mjs'
 import {speechParts} from './split.mjs'
 import {srcOf} from './library.mjs'
+import {performer,plan} from './motion.mjs'
 
 const T=window.TAS, synth=engine('speech.mjs')
 const canvas=document.querySelector('#figure canvas'),img=document.querySelector('#portrait')
 let model,initialized=false,imageId=0,previous,ctx,track,start=0,source,sequence=0,busy=false
-const rest={jaw:0,wide:0,round:0,teeth:0,energy:0,pitch:0,accent:0}
+const rest={jaw:0,wide:0,round:0,teeth:0,energy:0,pitch:0,accent:0,activity:0}
 function frame(ms){
  if(!model)return
- if(ms-model.last>=(track?16:80)&&canvas.closest('.stage').clientWidth){
+ if(ms-model.last>=(track||model.active?model.period:95)&&canvas.closest('.stage').clientWidth){
   model.last=ms
+  const began=performance.now()
   const {pts,geo}=model
   const latency=track?Math.min(.4,ctx.outputLatency||ctx.baseLatency||0):0
-  const t=ms/1000,a=track?T.dsp.sample(track,ctx.currentTime-start-latency+.03):rest
+  const t=ms/1000,position=track?ctx.currentTime-start-latency+.03:0
+  const a=track?T.dsp.sample(track,position):rest
   try{
-   const f=T.rig.build(pts,geo,a,{gain:1,jawGain:1,sway:.72,expr:1,emotion:'friendly',smileBias:0,body:.32,blink:Math.max(0,1-Math.abs(t%4.7-3.1)*9),breathe:true,eyeContact:true,openScale:1},t)
+   const {pose,options,active}=model.motion(t,track,position,a)
+   model.active=active
+   const f=T.rig.build(pts,geo,pose,options,t)
    T.render.frame(f,{pts,mouth:f.mouth,strength:1,lipInner:geo.lipInner,down:{x:geo.dx,y:geo.dy},mouthWidth:geo.mouthW})
+   // Slow machines can spend at most about half a core drawing. Always
+   // sample the audio clock so skipping frames cannot desynchronize speech.
+   model.cost=.9*model.cost+.1*(performance.now()-began)
+   model.period=Math.min(80,Math.max(32,model.cost*1.85))
    canvas.hidden=false;img.hidden=true
-  }catch{canvas.hidden=true;img.hidden=false;model=null;return}
+  }catch(error){console.warn('Portrait motion paused.',error);canvas.hidden=true;img.hidden=false;model=null;return}
  }
  model.raf=requestAnimationFrame(frame)
 }
@@ -38,7 +47,7 @@ export async function showAvatar(avatar){
   if(id!==imageId)return
   if(!initialized){T.render.init(canvas);initialized=true}
   T.render.setImage(img,540,h)
-  model={pts,geo:T.rig.derive(pts,1),last:-1}
+  model={pts,geo:T.rig.derive(pts,1),last:-Infinity,cost:12,period:32,motion:performer()}
   frame(performance.now())
  }catch(e){if(id===imageId)console.warn('Using a still portrait.',e)}
 }
@@ -60,15 +69,19 @@ async function prepare(part,avatar,id){
   if(id!==sequence)return
   const buf=ctx.createBuffer(1,pcm.length,rate)
   buf.copyToChannel(pcm,0)
+  const opts={text:part,synthesized:true}
   const movement=await new Promise(resolve=>{
    const w=new Worker(new URL('./dsp.js',import.meta.url))
    const done=value=>{clearTimeout(timer);w.terminate();resolve(value)}
    const timer=setTimeout(()=>done(null),10000)
    w.onmessage=e=>done(e.data)
    w.onerror=()=>done(null)
-   w.postMessage({channels:[pcm],sampleRate:rate,opts:{text:part}},[pcm.buffer])
+   w.postMessage({channels:[pcm],sampleRate:rate,opts},[pcm.buffer])
   })
-  return {buf,movement}
+  if(id!==sequence)return
+  const animation=movement||T.dsp.analyse(buf,opts)
+  animation.cues=plan(animation,part)
+  return {buf,movement:animation}
  }catch(error){return {error}}
  finally{if(id===sequence)busy=false}
 }

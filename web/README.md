@@ -1,6 +1,6 @@
 # Avatar Studio for web
 
-Create a talking avatar, give it saved sources and ask questions by voice or text. The browser runs the models. This folder is independent of the two desktop applications.
+Create a talking avatar, give it saved sources and ask questions by voice or text. The browser runs the models and facial animation locally on the CPU. No dedicated GPU or WebGL is required. This folder is independent of the two desktop applications.
 
 ![Chat with the built-in guide](docs/studio.png)
 
@@ -37,12 +37,12 @@ Opening `index.html` from the filesystem skips the local web origin required for
 
 ## Make and share an avatar
 
-1. Open **Creator** and choose a JPG, PNG or WebP portrait of one person, or keep the sample. Choose a name, voice and speed. Use **Listen** for a preview.
+1. Open **Creator** and choose a JPG, PNG or WebP portrait of one person, or keep the sample. The Creator removes the background automatically. **Save PNG** downloads the transparent portrait. A regular browser window can show white behind transparent pixels. Choose a name, voice and speed. Use **Listen** for a preview.
 2. Add one or more documents, notes or website snapshots. Use a text-based PDF, DOCX, TXT, Markdown, CSV, HTML or a saved site JSON file. Scans need OCR before import. The document limit is 30 MB per file and portraits can be up to 20 MB.
 3. For fresh online content, start the launcher, enter the public HTTP or HTTPS address under **Website**, choose a page limit and click **Import site**. Only this explicit action uses the launcher to reach an external website. It checks robots rules and reads public HTML or plain text, following in-scope links and sitemaps for multipage imports. Authentication, JavaScript-only pages, blocked paths and crawl limits can leave content out. Review page counts, then open the source list in Chat to inspect the captured addresses. The text is saved as a snapshot. There is no background refresh.
 4. Test a typed or spoken question. **Save & chat** stores the avatar in this browser. **Export .avatar** downloads a copy you can open on another device with this web app installed. Library also supports edit, export and delete.
 
-A web avatar package contains the portrait, facial landmarks, voice name, speed and extracted source text. The shared runtime and editor are separate. A package is readable data, so share it only with people who should see its contents. Keep exported backups. Site data can be lost if a browser clears storage. Offline settings lets you request persistent storage.
+A web avatar package contains the portrait, facial landmarks, voice name, speed and extracted source text. The shared runtime and editor are separate. Open an older web avatar and export it again to keep the updated background removal. Facial expression improvements apply automatically to every avatar. A package is readable data, so share it only with people who should see its contents. Keep exported backups. Site data can be lost if a browser clears storage. Offline settings lets you request persistent storage.
 
 ## Offline behavior
 
